@@ -11,20 +11,14 @@ import {
   BarChart3,
   BedDouble,
   Building2,
-  Bus,
   Camera,
-  CarTaxiFront,
   Cloud,
   Download,
   Eye,
-  FerrisWheel,
   FileText,
-  Gift,
-  Grid,
   Loader2,
   LogOut,
   Moon,
-  Plane,
   Plus,
   QrCode,
   ReceiptText,
@@ -34,7 +28,6 @@ import {
   Star,
   Sun,
   TicketPercent,
-  TrainFront,
   Trash2,
   Users,
   X,
@@ -46,11 +39,9 @@ import { useRealtime } from '../realtime/RealtimeContext.jsx'
 
 const ADMIN_SECTIONS = [
   { id: 'dashboard', label: 'Tổng quan', Icon: BarChart3 },
-  { id: 'bookings', label: 'Đơn đặt chỗ', Icon: ReceiptText },
+  { id: 'bookings', label: 'Đơn đặt phòng', Icon: ReceiptText },
   { id: 'hotels', label: 'Khách sạn', Icon: Building2 },
   { id: 'rooms', label: 'Phòng', Icon: BedDouble },
-  { id: 'flights', label: 'Chuyến bay', Icon: Plane },
-  { id: 'combos', label: 'Combo', Icon: Gift },
   { id: 'promotions', label: 'Khuyến mãi', Icon: TicketPercent },
   { id: 'users', label: 'Người dùng', Icon: Users },
   { id: 'audit-logs', label: 'Nhật ký (Audit)', Icon: FileText },
@@ -81,7 +72,6 @@ const formatDate = (iso) => {
 const routeFromHash = () => {
   const raw = window.location.hash.replace(/^#\/?/, '')
   const [, section] = raw.split('/')
-  if (section === 'extra') return 'extra'
   if (section === 'audit-logs') return 'audit-logs'
   return ADMIN_SECTIONS.some((s) => s.id === section) ? section : 'dashboard'
 }
@@ -351,9 +341,7 @@ export default function AdminApp({ onExit }) {
           <h2>
             {section === 'audit-logs'
               ? 'Nhật ký hoạt động (Audit Logs)'
-              : section === 'extra'
-                ? 'Dịch vụ mở rộng'
-                : (ADMIN_SECTIONS.find((s) => s.id === section)?.label || 'Tổng quan')}
+              : (ADMIN_SECTIONS.find((s) => s.id === section)?.label || 'Tổng quan')}
           </h2>
           <div className="admin-topbar-right" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <button
@@ -382,10 +370,7 @@ export default function AdminApp({ onExit }) {
           {section === 'bookings' && <BookingsSection call={call} preset={bookingPreset} />}
           {section === 'hotels' && <CatalogCrudSection kind="hotels" call={call} />}
           {section === 'rooms' && <RoomCrudSection call={call} />}
-          {section === 'flights' && <CatalogCrudSection kind="flights" call={call} />}
-          {section === 'combos' && <ComboCrudSection call={call} onGotoExtra={() => goto('extra')} />}
           {section === 'promotions' && <PromoCrudSection call={call} />}
-          {section === 'extra' && <ExtraCrudSection call={call} onBack={() => goto('combos')} />}
           {section === 'users' && <UsersSection call={call} />}
         </main>
       </div>
@@ -1084,23 +1069,23 @@ function DashboardSection({ call, onGoto }) {
         {/* Card 4: Sản phẩm đang mở bán & Cảnh báo tồn kho */}
         <div
           className="admin-stat"
-          onClick={() => onGoto(ops.low_inventory_alerts?.[0]?.type === 'flight' ? 'flights' : 'rooms')}
+          onClick={() => onGoto('rooms')}
           style={{ cursor: 'pointer', borderLeft: '4px solid #10b981' }}
           role="button"
           tabIndex={0}
           onKeyDown={(e) => { if (e.key === 'Enter') onGoto('rooms') }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span>Sản phẩm đang mở bán</span>
+            <span>Cơ sở lưu trú đang mở bán</span>
             <ArrowRight size={14} />
           </div>
           <strong>
-            {ops.active_catalog?.hotels || 0} KS · {ops.active_catalog?.flights || 0} Bay · {ops.active_catalog?.combos || 0} Combo
+            {ops.active_catalog?.hotels || 0} Khách sạn · {ops.active_catalog?.rooms || 0} Hạng phòng
           </strong>
           <small style={{ color: ops.low_inventory_alerts?.length > 0 ? '#f59e0b' : undefined }}>
             {ops.low_inventory_alerts?.length > 0
-              ? `⚠️ ${ops.low_inventory_alerts.length} hạng phòng/chuyến bay sắp kín chỗ`
-              : `${ops.active_catalog?.rooms || 0} hạng phòng & ${ops.active_catalog?.promotions || 0} mã KM sẵn sàng`}
+              ? `⚠️ ${ops.low_inventory_alerts.length} hạng phòng sắp hết phòng trống`
+              : `${ops.active_catalog?.promotions || 0} mã khuyến mãi đang hoạt động`}
           </small>
         </div>
       </div>
@@ -1203,7 +1188,7 @@ function DashboardSection({ call, onGoto }) {
                         <small>{b.traveler?.phone} · {b.traveler?.email || b.ownerEmail}</small>
                       </td>
                       <td>
-                        <b>{b.serviceType === 'flight' ? 'Chuyến bay' : b.serviceType === 'combo' ? 'Combo' : 'Khách sạn'}</b>
+                        <b>Khách sạn</b>
                         <small>{b.title}</small>
                       </td>
                       <td className="num">
@@ -1458,8 +1443,6 @@ function BookingsSection({ call, preset }) {
         <select value={serviceType} onChange={(e) => setServiceType(e.target.value)}>
           <option value="all">Tất cả dịch vụ</option>
           <option value="hotel">Khách sạn</option>
-          <option value="flight">Chuyến bay</option>
-          <option value="combo">Combo</option>
         </select>
         <select value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="all">Tất cả trạng thái đơn</option>
@@ -1495,7 +1478,7 @@ function BookingsSection({ call, preset }) {
                 <thead>
                   <tr>
                     <th>Mã đơn</th>
-                    <th>Dịch vụ & Phòng/Ghế</th>
+                    <th>Khách sạn & Phòng</th>
                     <th>Khách hàng</th>
                     <th>Tổng tiền</th>
                     <th>Trạng thái đơn</th>
@@ -1514,11 +1497,11 @@ function BookingsSection({ call, preset }) {
                           {b.internalNote && <small style={{ color: '#0284c7', display: 'block' }}>📝 Có ghi chú</small>}
                         </td>
                         <td>
-                          <b>{b.serviceType === 'flight' ? 'Vé máy bay' : b.serviceType === 'hotel' ? 'Khách sạn' : 'Combo'}</b>
+                          <b>Khách sạn</b>
                           <small>{b.title}</small>
-                          {(b.roomName || b.seatCode) && (
+                          {b.roomName && (
                             <small style={{ color: '#10b981' }}>
-                              {b.roomName ? `Phòng: ${b.roomName}` : ''} {b.seatCode ? `Ghế: ${b.seatCode}` : ''}
+                              Phòng: {b.roomName}
                             </small>
                           )}
                         </td>
@@ -1632,110 +1615,8 @@ function BookingsSection({ call, preset }) {
   )
 }
 
-/* ------------------------------------------- Flight Seat Map Modal (Admin) */
-function FlightSeatMapModal({ flight, call, onClose, onUpdated }) {
-  const [seats, setSeats] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [toggling, setToggling] = useState('')
-
-  const loadSeats = async () => {
-    setLoading(true)
-    const res = await call(`/api/admin/flights/${flight.id}/seats`)
-    setLoading(false)
-    if (res.ok && Array.isArray(res.data?.data?.seats)) {
-      setSeats(res.data.data.seats)
-    }
-  }
-
-  useEffect(() => {
-    loadSeats()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [flight.id])
-
-  const toggleSeat = async (seat) => {
-    setToggling(seat.seat_code)
-    const nextStatus = seat.status === 'available' ? 'booked' : 'available'
-    const res = await call(`/api/admin/flights/${flight.id}/seats/${seat.seat_code}`, {
-      method: 'PATCH',
-      body: { status: nextStatus },
-    })
-    setToggling('')
-    if (res.ok) {
-      setSeats((prev) => prev.map((s) => (s.seat_code === seat.seat_code ? { ...s, status: nextStatus } : s)))
-      onUpdated?.()
-    }
-  }
-
-  const availCount = seats.filter((s) => s.status === 'available').length
-  const bookedCount = seats.length - availCount
-
-  return (
-    <Modal title={`Sơ đồ ghế chuyến bay: ${flight.airline} (${flight.flightCode || flight.id})`} onClose={onClose}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.85rem' }}>
-          <span>Tuyến: <b>{flight.from} → {flight.to}</b> ({flight.depart} – {flight.arrive})</span>
-          <span>
-            <b style={{ color: '#10b981' }}>{availCount} ghế trống</b> · <b style={{ color: '#ef4444' }}>{bookedCount} đã đặt/khóa</b>
-          </span>
-        </div>
-        <small style={{ opacity: 0.75 }}>Bấm vào ghế bất kỳ để Khóa / Mở khóa ghế trực tiếp trên SQLite (tự động ghi Audit Log)</small>
-
-        {loading ? (
-          <div className="admin-loading">Đang tải sơ đồ ghế…</div>
-        ) : (
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(6, 1fr)',
-              gap: '6px',
-              maxHeight: '360px',
-              overflowY: 'auto',
-              padding: '10px',
-              borderRadius: '10px',
-              background: 'var(--adm-panel)',
-              border: '1px solid var(--adm-border)',
-            }}
-          >
-            {seats.map((s) => {
-              const isAvail = s.status === 'available'
-              return (
-                <button
-                  key={s.seat_code}
-                  type="button"
-                  disabled={toggling === s.seat_code}
-                  onClick={() => toggleSeat(s)}
-                  style={{
-                    padding: '7px 4px',
-                    borderRadius: '6px',
-                    fontSize: '0.78rem',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    border: `1px solid ${isAvail ? 'rgba(16,185,129,0.4)' : 'rgba(239,68,68,0.4)'}`,
-                    background: isAvail ? 'rgba(16,185,129,0.14)' : 'rgba(239,68,68,0.18)',
-                    color: isAvail ? '#10b981' : '#ef4444',
-                  }}
-                >
-                  {s.seat_code}
-                </button>
-              )
-            })}
-          </div>
-        )}
-      </div>
-    </Modal>
-  )
-}
-
-/* -------------------------------------------------- hotels & flights CRUD */
-const FLIGHT_STATUS_LABELS = {
-  scheduled: 'Đúng giờ (Scheduled)',
-  boarding: 'Đang lên tàu (Boarding)',
-  departed: 'Đã khởi hành (Departed)',
-  cancelled: 'Đã hủy chuyến (Cancelled)',
-}
-
-function CatalogCrudSection({ kind, call }) {
-  const isHotel = kind === 'hotels'
+/* ---------------------------------------------------------- hotels CRUD */
+function CatalogCrudSection({ kind = 'hotels', call }) {
   const [rows, setRows] = useState([])
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -1743,13 +1624,13 @@ function CatalogCrudSection({ kind, call }) {
   const [notice, setNotice] = useState('')
   const [form, setForm] = useState(null)
   const [editing, setEditing] = useState(null)
-  const [seatMapFlight, setSeatMapFlight] = useState(null)
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
 
-  const emptyForm = () => (isHotel
-    ? { name: '', location: '', city: '', lat: '', lng: '', rating: '9.0', stars: '5', price: '', hasPromo: false, image: '', description: '', perks: '', isActive: true }
-    : { flightCode: '', airline: '', logo: 'VN', from: '', to: '', depart: '07:00', arrive: '09:00', duration: '2h 00m', price: '', businessPrice: '', totalSeats: '72', flightStatus: 'scheduled', cutoffHours: '2', tag: '', hasPromo: false, isActive: true })
+  const emptyForm = () => ({
+    name: '', location: '', city: '', lat: '', lng: '', rating: '9.0', stars: '5',
+    price: '', hasPromo: false, image: '', description: '', perks: '', isActive: true,
+  })
 
   const load = async () => {
     setError('')
@@ -1764,24 +1645,13 @@ function CatalogCrudSection({ kind, call }) {
   const openEdit = (row) => {
     setEditing(row)
     setFormError('')
-    setForm(isHotel
-      ? {
-        name: row.name, location: row.location, city: row.city || row.location || '',
-        lat: row.lat == null ? '' : String(row.lat), lng: row.lng == null ? '' : String(row.lng),
-        rating: String(row.rating), stars: String(row.stars),
-        price: String(row.price), hasPromo: row.hasPromo, image: row.image || '',
-        description: row.description || '', perks: (row.perks || []).join(', '), isActive: row.isActive,
-      }
-      : {
-        flightCode: row.flightCode || '', airline: row.airline, logo: row.logo || '', from: row.from, to: row.to, depart: row.depart,
-        arrive: row.arrive, duration: row.duration, price: String(row.price),
-        businessPrice: String(row.businessPrice || Math.round(row.price * 1.8)),
-        totalSeats: String(row.totalSeats || 72),
-        flightStatus: row.flightStatus || 'scheduled',
-        cutoffHours: String(row.cutoffHours ?? 2),
-        tag: row.tag || '',
-        hasPromo: row.hasPromo, isActive: row.isActive,
-      })
+    setForm({
+      name: row.name, location: row.location, city: row.city || row.location || '',
+      lat: row.lat == null ? '' : String(row.lat), lng: row.lng == null ? '' : String(row.lng),
+      rating: String(row.rating), stars: String(row.stars),
+      price: String(row.price), hasPromo: row.hasPromo, image: row.image || '',
+      description: row.description || '', perks: (row.perks || []).join(', '), isActive: row.isActive,
+    })
   }
 
   const save = async () => {
@@ -1789,28 +1659,16 @@ function CatalogCrudSection({ kind, call }) {
     setSaving(true)
     setFormError('')
     const numericPrice = Number(String(form.price).replace(/[^\d]/g, ''))
-    const body = isHotel
-      ? {
-        name: form.name, location: form.location, city: form.city || form.location,
-        lat: form.lat === '' ? null : Number(form.lat),
-        lng: form.lng === '' ? null : Number(form.lng),
-        rating: Number(form.rating),
-        stars: Number(form.stars), price: numericPrice, hasPromo: form.hasPromo,
-        image: form.image, description: form.description,
-        perks: String(form.perks || '').split(',').map((s) => s.trim()).filter(Boolean),
-        isActive: form.isActive,
-      }
-      : {
-        flightCode: form.flightCode,
-        airline: form.airline, logo: form.logo, from: form.from, to: form.to,
-        depart: form.depart, arrive: form.arrive, duration: form.duration,
-        price: numericPrice,
-        businessPrice: form.businessPrice ? Number(String(form.businessPrice).replace(/[^\d]/g, '')) : Math.round(numericPrice * 1.8),
-        totalSeats: Number(form.totalSeats) || 72,
-        flightStatus: form.flightStatus || 'scheduled',
-        cutoffHours: Number(form.cutoffHours) || 2,
-        tag: form.tag, hasPromo: form.hasPromo, isActive: form.isActive,
-      }
+    const body = {
+      name: form.name, location: form.location, city: form.city || form.location,
+      lat: form.lat === '' ? null : Number(form.lat),
+      lng: form.lng === '' ? null : Number(form.lng),
+      rating: Number(form.rating),
+      stars: Number(form.stars), price: numericPrice, hasPromo: form.hasPromo,
+      image: form.image, description: form.description,
+      perks: String(form.perks || '').split(',').map((s) => s.trim()).filter(Boolean),
+      isActive: form.isActive,
+    }
     const path = editing ? `/api/admin/${kind}/${editing.id}` : `/api/admin/${kind}`
     const res = await call(path, { method: editing ? 'PATCH' : 'POST', body })
     setSaving(false)
@@ -1824,15 +1682,15 @@ function CatalogCrudSection({ kind, call }) {
   const toggleActive = async (row) => {
     const res = await call(`/api/admin/${kind}/${row.id}`, { method: 'PATCH', body: { isActive: !row.isActive } })
     if (!res.ok) { setError(res.data?.error || 'Không đổi được trạng thái.'); return }
-    setNotice(`${row.name || row.airline}: ${row.isActive ? 'đã chuyển sang Ẩn (Ngừng bán)' : 'đã mở bán lại'}.`)
+    setNotice(`${row.name}: ${row.isActive ? 'đã chuyển sang Ẩn (Ngừng bán)' : 'đã mở bán lại'}.`)
     load()
   }
 
   const softDelete = async (row) => {
-    if (!window.confirm(`Xác nhận ẩn/ngừng kinh doanh "${row.name || row.airline}"? Hệ thống sẽ bảo toàn lịch sử đơn đặt và phòng liên kết.`)) return
+    if (!window.confirm(`Xác nhận ẩn/ngừng kinh doanh "${row.name}"? Hệ thống sẽ bảo toàn lịch sử đơn đặt và phòng liên kết.`)) return
     const res = await call(`/api/admin/${kind}/${row.id}`, { method: 'DELETE' })
     if (!res.ok) { setError(res.data?.error || 'Không thực hiện được thao tác.'); return }
-    setNotice(res.data?.data?.message || `Đã chuyển ${row.name || row.airline} sang trạng thái Ẩn (Ngừng bán).`)
+    setNotice(res.data?.data?.message || `Đã chuyển ${row.name} sang trạng thái Ẩn (Ngừng bán).`)
     load()
   }
 
@@ -1841,9 +1699,7 @@ function CatalogCrudSection({ kind, call }) {
     if (statusFilter === 'inactive' && r.isActive) return false
     if (!search.trim()) return true
     const q = search.trim().toLowerCase()
-    return isHotel
-      ? (r.name?.toLowerCase().includes(q) || r.location?.toLowerCase().includes(q))
-      : (r.airline?.toLowerCase().includes(q) || r.from?.toLowerCase().includes(q) || r.to?.toLowerCase().includes(q) || r.flightCode?.toLowerCase().includes(q))
+    return r.name?.toLowerCase().includes(q) || r.location?.toLowerCase().includes(q)
   })
 
   return (
@@ -1851,7 +1707,7 @@ function CatalogCrudSection({ kind, call }) {
       <div className="admin-toolbar" style={{ flexWrap: 'wrap', gap: '8px' }}>
         <input
           className="admin-search"
-          placeholder={isHotel ? 'Tìm tên khách sạn, địa điểm, thành phố…' : 'Tìm hãng bay, mã chuyến, sân bay đi/đến…'}
+          placeholder="Tìm tên khách sạn, địa điểm, thành phố…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -1861,7 +1717,7 @@ function CatalogCrudSection({ kind, call }) {
           <option value="inactive">Đã ẩn / Ngừng bán (Hidden)</option>
         </select>
         <button type="button" className="primary" onClick={openCreate}>
-          + Thêm {isHotel ? 'khách sạn' : 'chuyến bay'}
+          + Thêm khách sạn
         </button>
         <span className="admin-count">{filteredRows.length} bản ghi</span>
       </div>
@@ -1874,11 +1730,11 @@ function CatalogCrudSection({ kind, call }) {
           <table className="admin-table">
             <thead>
               <tr>
-                <th>{isHotel ? 'Khách sạn' : 'Chuyến bay & Mã chuyến'}</th>
-                <th>{isHotel ? 'Địa điểm / Tọa độ' : 'Tuyến bay'}</th>
-                <th>{isHotel ? 'Hạng sao & Đánh giá' : 'Giờ bay & Trạng thái'}</th>
-                <th>{isHotel ? 'Giá / đêm' : 'Giá Phổ thông / Thương gia'}</th>
-                <th>{isHotel ? 'Tiện ích' : 'Tồn kho ghế'}</th>
+                <th>Khách sạn</th>
+                <th>Địa điểm / Tọa độ</th>
+                <th>Hạng sao & Đánh giá</th>
+                <th>Giá / đêm</th>
+                <th>Tiện ích</th>
                 <th>Trạng thái</th>
                 <th>Thao tác</th>
               </tr>
@@ -1887,43 +1743,23 @@ function CatalogCrudSection({ kind, call }) {
               {filteredRows.map((row) => (
                 <tr key={row.id} className={row.isActive ? '' : 'muted'}>
                   <td>
-                    <b>{isHotel ? row.name : `${row.airline} (${row.flightCode || row.id})`}</b>
-                    <small>{isHotel ? row.description : `${row.logo} · Thời lượng ${row.duration} · Đóng quầy trước ${row.cutoffHours ?? 2}h`}</small>
+                    <b>{row.name}</b>
+                    <small>{row.description}</small>
                   </td>
                   <td>
-                    {isHotel ? (
-                      <>
-                        <b>{row.location}</b>
-                        {row.lat && row.lng && <small>GPS: {row.lat}, {row.lng}</small>}
-                      </>
-                    ) : (
-                      <b>{row.from} → {row.to}</b>
-                    )}
+                    <b>{row.location}</b>
+                    {row.lat && row.lng && <small>GPS: {row.lat}, {row.lng}</small>}
                   </td>
                   <td>
-                    {isHotel ? (
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                        <b>{row.rating}</b> <Star size={12} strokeWidth={1.8} fill="currentColor" /> · {row.stars} sao
-                      </span>
-                    ) : (
-                      <>
-                        <b>{row.depart} – {row.arrive}</b>
-                        <small>{FLIGHT_STATUS_LABELS[row.flightStatus] || row.flightStatus || 'Đúng giờ'}</small>
-                      </>
-                    )}
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                      <b>{row.rating}</b> <Star size={12} strokeWidth={1.8} fill="currentColor" /> · {row.stars} sao
+                    </span>
                   </td>
                   <td className="num">
                     <b>{money(row.price)}</b>
-                    {!isHotel && row.businessPrice && <small>Thương gia: {money(row.businessPrice)}</small>}
                   </td>
                   <td>
-                    {isHotel ? (
-                      <small>{(row.perks || []).slice(0, 3).join(', ') || '—'}</small>
-                    ) : (
-                      <span className={`admin-tag ${(row.availableSeats ?? 72) <= 10 ? 'warn' : 'ok'}`}>
-                        {row.availableSeats ?? 72}/{row.totalSeats ?? 72} ghế trống
-                      </span>
-                    )}
+                    <small>{(row.perks || []).slice(0, 3).join(', ') || '—'}</small>
                   </td>
                   <td>
                     <Toggle
@@ -1933,11 +1769,6 @@ function CatalogCrudSection({ kind, call }) {
                     />
                   </td>
                   <td className="admin-actions">
-                    {!isHotel && (
-                      <button type="button" onClick={() => setSeatMapFlight(row)} title="Xem & Khóa sơ đồ ghế">
-                        <Grid size={13} style={{ verticalAlign: 'middle', marginRight: 3 }} /> Sơ đồ ghế
-                      </button>
-                    )}
                     <button type="button" onClick={() => openEdit(row)}>Sửa</button>
                     {row.isActive && (
                       <button type="button" className="danger" onClick={() => softDelete(row)}>
@@ -1952,59 +1783,22 @@ function CatalogCrudSection({ kind, call }) {
         </div>
       )}
 
-      {seatMapFlight && (
-        <FlightSeatMapModal
-          flight={seatMapFlight}
-          call={call}
-          onClose={() => setSeatMapFlight(null)}
-          onUpdated={load}
-        />
-      )}
-
       {form && (
         <Modal
-          title={editing ? `Sửa: ${editing.name || editing.airline}` : `Thêm ${isHotel ? 'khách sạn' : 'chuyến bay'}`}
+          title={editing ? `Sửa: ${editing.name}` : 'Thêm khách sạn'}
           onClose={() => setForm(null)}
         >
           <div className="admin-form">
-            {isHotel ? (
-              <>
-                <Field label="Tên khách sạn"><input value={form.name} maxLength={120} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
-                <Field label="Địa chỉ / Thành phố"><input value={form.location} maxLength={120} onChange={(e) => setForm({ ...form, location: e.target.value, city: e.target.value })} /></Field>
-                <Field label="Điểm đánh giá (0–10)"><input value={form.rating} inputMode="decimal" onChange={(e) => setForm({ ...form, rating: e.target.value })} /></Field>
-                <Field label="Hạng sao (1–5)"><input value={form.stars} inputMode="numeric" onChange={(e) => setForm({ ...form, stars: e.target.value })} /></Field>
-                <Field label="Giá chuẩn / đêm (₫)"><input value={form.price} inputMode="numeric" onChange={(e) => setForm({ ...form, price: e.target.value })} /></Field>
-                <Field label="Tiện ích (tags, cách nhau dấu phẩy)"><input value={form.perks} maxLength={250} onChange={(e) => setForm({ ...form, perks: e.target.value })} /></Field>
-                <Field label="Vĩ độ GPS (Lat - tùy chọn)"><input value={form.lat} placeholder="16.0544" onChange={(e) => setForm({ ...form, lat: e.target.value })} /></Field>
-                <Field label="Kinh độ GPS (Lng - tùy chọn)"><input value={form.lng} placeholder="108.2022" onChange={(e) => setForm({ ...form, lng: e.target.value })} /></Field>
-                <Field label="Ảnh đại diện (URL)" wide><input value={form.image} maxLength={800} onChange={(e) => setForm({ ...form, image: e.target.value })} /></Field>
-                <Field label="Mô tả chi tiết" wide><textarea value={form.description} maxLength={600} rows={3} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
-              </>
-            ) : (
-              <>
-                <Field label="Hãng hàng không"><input value={form.airline} maxLength={60} onChange={(e) => setForm({ ...form, airline: e.target.value })} /></Field>
-                <Field label="Mã chuyến bay"><input value={form.flightCode} maxLength={20} placeholder="VN-218" onChange={(e) => setForm({ ...form, flightCode: e.target.value.toUpperCase() })} /></Field>
-                <Field label="Mã hiệu hãng (Logo)"><input value={form.logo} maxLength={6} onChange={(e) => setForm({ ...form, logo: e.target.value.toUpperCase() })} /></Field>
-                <Field label="Trạng thái vận hành">
-                  <select value={form.flightStatus} onChange={(e) => setForm({ ...form, flightStatus: e.target.value })}>
-                    <option value="scheduled">Đúng giờ (Scheduled)</option>
-                    <option value="boarding">Đang lên tàu (Boarding)</option>
-                    <option value="departed">Đã khởi hành (Departed)</option>
-                    <option value="cancelled">Đã hủy chuyến (Cancelled)</option>
-                  </select>
-                </Field>
-                <Field label="Sân bay đi"><input value={form.from} maxLength={60} onChange={(e) => setForm({ ...form, from: e.target.value })} /></Field>
-                <Field label="Sân bay đến"><input value={form.to} maxLength={60} onChange={(e) => setForm({ ...form, to: e.target.value })} /></Field>
-                <Field label="Giờ khởi hành (HH:MM)"><input value={form.depart} maxLength={5} onChange={(e) => setForm({ ...form, depart: e.target.value })} /></Field>
-                <Field label="Giờ hạ cánh (HH:MM)"><input value={form.arrive} maxLength={5} onChange={(e) => setForm({ ...form, arrive: e.target.value })} /></Field>
-                <Field label="Thời lượng bay"><input value={form.duration} maxLength={24} onChange={(e) => setForm({ ...form, duration: e.target.value })} /></Field>
-                <Field label="Tổng số ghế"><input value={form.totalSeats} inputMode="numeric" onChange={(e) => setForm({ ...form, totalSeats: e.target.value })} /></Field>
-                <Field label="Giá vé Phổ thông (₫)"><input value={form.price} inputMode="numeric" onChange={(e) => setForm({ ...form, price: e.target.value })} /></Field>
-                <Field label="Giá vé Thương gia (₫)"><input value={form.businessPrice} inputMode="numeric" onChange={(e) => setForm({ ...form, businessPrice: e.target.value })} /></Field>
-                <Field label="Đóng nhận đặt trước giờ bay (giờ)"><input value={form.cutoffHours} inputMode="numeric" onChange={(e) => setForm({ ...form, cutoffHours: e.target.value })} /></Field>
-                <Field label="Nhãn hiển thị (Tag)"><input value={form.tag} maxLength={40} onChange={(e) => setForm({ ...form, tag: e.target.value })} /></Field>
-              </>
-            )}
+            <Field label="Tên khách sạn"><input value={form.name} maxLength={120} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+            <Field label="Địa chỉ / Thành phố"><input value={form.location} maxLength={120} onChange={(e) => setForm({ ...form, location: e.target.value, city: e.target.value })} /></Field>
+            <Field label="Điểm đánh giá (0–10)"><input value={form.rating} inputMode="decimal" onChange={(e) => setForm({ ...form, rating: e.target.value })} /></Field>
+            <Field label="Hạng sao (1–5)"><input value={form.stars} inputMode="numeric" onChange={(e) => setForm({ ...form, stars: e.target.value })} /></Field>
+            <Field label="Giá chuẩn / đêm (₫)"><input value={form.price} inputMode="numeric" onChange={(e) => setForm({ ...form, price: e.target.value })} /></Field>
+            <Field label="Tiện ích (tags, cách nhau dấu phẩy)"><input value={form.perks} maxLength={250} onChange={(e) => setForm({ ...form, perks: e.target.value })} /></Field>
+            <Field label="Vĩ độ GPS (Lat - tùy chọn)"><input value={form.lat} placeholder="16.0544" onChange={(e) => setForm({ ...form, lat: e.target.value })} /></Field>
+            <Field label="Kinh độ GPS (Lng - tùy chọn)"><input value={form.lng} placeholder="108.2022" onChange={(e) => setForm({ ...form, lng: e.target.value })} /></Field>
+            <Field label="Ảnh đại diện (URL)" wide><input value={form.image} maxLength={800} onChange={(e) => setForm({ ...form, image: e.target.value })} /></Field>
+            <Field label="Mô tả chi tiết" wide><textarea value={form.description} maxLength={600} rows={3} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
             <label className="admin-check">
               <input type="checkbox" checked={form.hasPromo} onChange={(e) => setForm({ ...form, hasPromo: e.target.checked })} />
               Áp dụng chương trình ưu đãi
@@ -2012,437 +1806,6 @@ function CatalogCrudSection({ kind, call }) {
             <label className="admin-check">
               <input type="checkbox" checked={form.isActive} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} />
               Đang mở bán (Active)
-            </label>
-            {formError && <p className="admin-login-error" role="alert">{formError}</p>}
-            <div className="admin-form-actions">
-              <button type="button" onClick={() => setForm(null)}>Hủy</button>
-              <button type="button" className="primary" disabled={saving} onClick={save}>
-                {saving ? 'Đang lưu…' : 'Lưu lại'}
-              </button>
-            </div>
-          </div>
-        </Modal>
-      )}
-    </div>
-  )
-}
-
-/* ----------------------------------------------------------- combos CRUD */
-function ComboCrudSection({ call, onGotoExtra }) {
-  const [rows, setRows] = useState([])
-  const [hotels, setHotels] = useState([])
-  const [flights, setFlights] = useState([])
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const [form, setForm] = useState(null)
-  const [editing, setEditing] = useState(null)
-  const [saving, setSaving] = useState(false)
-  const [formError, setFormError] = useState('')
-
-  const load = async () => {
-    setError('')
-    const [combosRes, hotelsRes, flightsRes] = await Promise.all([
-      call('/api/admin/combos'), call('/api/admin/hotels'), call('/api/admin/flights'),
-    ])
-    if (!combosRes.ok) { setError(combosRes.data?.error || 'Không tải được danh sách combo.'); return }
-    setRows(Array.isArray(combosRes.data?.data) ? combosRes.data.data : [])
-    setHotels(Array.isArray(hotelsRes.data?.data) ? hotelsRes.data.data : [])
-    setFlights(Array.isArray(flightsRes.data?.data) ? flightsRes.data.data : [])
-  }
-
-  useEffect(() => { load() }, []) // eslint-disable-line react-hooks/exhaustive-deps react/set-state-in-effect
-  const openCreate = () => {
-    setEditing(null)
-    setFormError('')
-    setForm({
-      name: '', hotelId: '', flightId: '', saving: '450000', priceOverride: '',
-      description: '', validFrom: '', validTo: '', isActive: true,
-    })
-  }
-
-  const openEdit = (row) => {
-    setEditing(row)
-    setFormError('')
-    setForm({
-      name: row.name, hotelId: row.hotelId, flightId: row.flightId, saving: String(row.saving),
-      priceOverride: row.priceOverride == null ? '' : String(row.priceOverride),
-      description: row.description || '', validFrom: row.validFrom || '', validTo: row.validTo || '',
-      isActive: row.isActive,
-    })
-  }
-
-  const save = async () => {
-    if (!form || saving) return
-    setSaving(true)
-    setFormError('')
-    const body = {
-      name: form.name,
-      hotelId: form.hotelId,
-      flightId: form.flightId,
-      saving: Number(form.saving),
-      priceOverride: String(form.priceOverride).trim() === ''
-        ? null
-        : Number(String(form.priceOverride).replace(/[^\d]/g, '')),
-      description: form.description,
-      validFrom: form.validFrom || null,
-      validTo: form.validTo || null,
-      isActive: form.isActive,
-    }
-    const path = editing ? `/api/admin/combos/${editing.id}` : '/api/admin/combos'
-    const res = await call(path, { method: editing ? 'PATCH' : 'POST', body })
-    setSaving(false)
-    if (!res.ok) { setFormError(res.data?.error || 'Không lưu được combo.'); return }
-    setNotice(editing ? 'Đã cập nhật combo.' : 'Đã tạo combo.')
-    setForm(null)
-    setEditing(null)
-    load()
-  }
-
-  const toggleActive = async (row) => {
-    const res = await call(`/api/admin/combos/${row.id}`, { method: 'PATCH', body: { isActive: !row.isActive } })
-    if (!res.ok) { setError(res.data?.error || 'Không đổi được trạng thái.'); return }
-    setNotice(`${row.name}: ${row.isActive ? 'ngừng bán' : 'bán lại'}.`)
-    load()
-  }
-
-  const activeHotels = hotels.filter((h) => h.isActive)
-  const activeFlights = flights.filter((f) => f.isActive)
-
-  return (
-    <div className="admin-section">
-      <div className="admin-toolbar">
-        <button type="button" className="primary" onClick={openCreate}>
-          <Plus size={14} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Tạo combo
-        </button>
-        {onGotoExtra && (
-          <button type="button" onClick={onGotoExtra}>
-            <FerrisWheel size={14} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Quản lý dịch vụ mở rộng (Tour, Xe, Tàu, BH) <ArrowRight size={14} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginLeft: 4 }} />
-          </button>
-        )}
-        <span className="admin-count">{rows.length} combo</span>
-      </div>
-
-      <ErrorBar message={error} onRetry={load} />
-      {notice && <div className="admin-notice" role="status">{notice}</div>}
-
-      {rows.length === 0 ? <Empty text="Chưa có combo nào." /> : (
-        <div className="admin-table-wrap">
-          <table className="admin-table">
-            <thead>
-              <tr>
-                <th>Tên combo</th>
-                <th>Thành phần liên kết</th>
-                <th>Giá bán</th>
-                <th>Tiết kiệm</th>
-                <th>Có hiệu lực</th>
-                <th>Trạng thái</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.id} className={row.isActive ? '' : 'muted'}>
-                  <td>
-                    <b>{row.name}</b>
-                    <small>{row.description}</small>
-                    {row.inventoryWarning && (
-                      <small style={{ color: '#f59e0b', fontWeight: 700, display: 'block', marginTop: '3px' }}>
-                        ⚠️ Cảnh báo tồn kho: {row.inventoryWarning}
-                      </small>
-                    )}
-                  </td>
-                  <td>
-                    <small>KS: <b>{row.hotelName || row.hotelId}</b> ({row.roomName || 'Phòng chuẩn'})</small>
-                    <small>Bay: <b>{row.flightLabel || row.flightId}</b></small>
-                  </td>
-                  <td className="num">
-                    <b>{money(row.price)}</b>
-                    {row.originalPrice && <small style={{ textDecoration: 'line-through', opacity: 0.7 }}>Gốc: {money(row.originalPrice)}</small>}
-                  </td>
-                  <td className="num">{money(row.saving)}<small>{row.maxSlots || 20} suất</small></td>
-                  <td><small>{row.validFrom || '—'} - {row.validTo || '…'}</small></td>
-                  <td>
-                    <Toggle checked={row.isActive} onChange={() => toggleActive(row)} labelOn="Đang bán" labelOff="Ngừng bán" />
-                  </td>
-                  <td className="admin-actions">
-                    <button type="button" onClick={() => openEdit(row)}>Sửa</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {form && (
-        <Modal title={editing ? `Sửa: ${editing.name}` : 'Tạo combo mới'} onClose={() => setForm(null)}>
-          <div className="admin-form">
-            <Field label="Tên combo" wide>
-              <input value={form.name} maxLength={140} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            </Field>
-            <Field label="Khách sạn liên kết">
-              <select value={form.hotelId} onChange={(e) => setForm({ ...form, hotelId: e.target.value })}>
-                <option value="">— Chọn khách sạn —</option>
-                {activeHotels.map((h) => <option key={h.id} value={h.id}>{h.name} ({money(h.price)})</option>)}
-              </select>
-            </Field>
-            <Field label="Chuyến bay liên kết">
-              <select value={form.flightId} onChange={(e) => setForm({ ...form, flightId: e.target.value })}>
-                <option value="">— Chọn chuyến bay —</option>
-                {activeFlights.map((f) => <option key={f.id} value={f.id}>{f.id} {f.from}-{f.to} ({money(f.price)})</option>)}
-              </select>
-            </Field>
-            <Field label="Mức giảm khi mua combo (₫)" hint="Giá = khách sạn + vé − mức giảm">
-              <input value={form.saving} inputMode="numeric" onChange={(e) => setForm({ ...form, saving: e.target.value })} />
-            </Field>
-            <Field label="Giá ghi đè (₫, trống = tự tính)">
-              <input value={form.priceOverride} inputMode="numeric" onChange={(e) => setForm({ ...form, priceOverride: e.target.value })} />
-            </Field>
-            <Field label="Hiệu lực từ (YYYY-MM-DD)">
-              <input value={form.validFrom} maxLength={10} placeholder="2026-10-01" onChange={(e) => setForm({ ...form, validFrom: e.target.value })} />
-            </Field>
-            <Field label="Hiệu lực đến (YYYY-MM-DD)">
-              <input value={form.validTo} maxLength={10} placeholder="2026-12-31" onChange={(e) => setForm({ ...form, validTo: e.target.value })} />
-            </Field>
-            <Field label="Mô tả" wide>
-              <textarea value={form.description} maxLength={600} rows={3} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-            </Field>
-            <label className="admin-check">
-              <input type="checkbox" checked={form.isActive} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} />
-              Đang kinh doanh
-            </label>
-            {formError && <p className="admin-login-error" role="alert">{formError}</p>}
-            <div className="admin-form-actions">
-              <button type="button" onClick={() => setForm(null)}>Hủy</button>
-              <button type="button" className="primary" disabled={saving} onClick={save}>
-                {saving ? 'Đang lưu…' : 'Lưu lại'}
-              </button>
-            </div>
-          </div>
-        </Modal>
-      )}
-    </div>
-  )
-}
-
-/* -------------------------------------------------------- extra services CRUD */
-function ExtraCrudSection({ call, onBack }) {
-  const [items, setItems] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const [categoryFilter, setCategoryFilter] = useState('all')
-  const [form, setForm] = useState(null)
-  const [editing, setEditing] = useState(null)
-  const [saving, setSaving] = useState(false)
-  const [formError, setFormError] = useState('')
-
-  const load = async () => {
-    setError('')
-    setLoading(true)
-    const res = await call('/api/admin/extra-services')
-    setLoading(false)
-    if (!res.ok) {
-      setError(res.data?.error || 'Không tải được danh sách dịch vụ mở rộng.')
-      return
-    }
-    setItems(Array.isArray(res.data?.items) ? res.data.items : [])
-  }
-
-  useEffect(() => { load() }, []) // eslint-disable-line react-hooks/exhaustive-deps
-
-  const openCreate = () => {
-    setEditing(null)
-    setFormError('')
-    setForm({
-      category: 'tour',
-      name: '',
-      description: '',
-      price: '500000',
-      isActive: true,
-      metadataText: '{}',
-    })
-  }
-
-  const openEdit = (row) => {
-    setEditing(row)
-    setFormError('')
-    setForm({
-      category: row.category,
-      name: row.name,
-      description: row.description || '',
-      price: String(row.price),
-      isActive: Boolean(row.is_active),
-      metadataText: JSON.stringify(row.metadata || {}, null, 2),
-    })
-  }
-
-  const save = async () => {
-    if (!form || saving) return
-    setFormError('')
-    if (!form.name.trim()) { setFormError('Vui lòng nhập tên dịch vụ.'); return }
-    let parsedMeta = {}
-    try {
-      parsedMeta = JSON.parse(form.metadataText || '{}')
-    } catch {
-      setFormError('Metadata phải là chuỗi JSON hợp lệ (ví dụ: {}).')
-      return
-    }
-    setSaving(true)
-    const payload = {
-      category: form.category,
-      name: form.name.trim(),
-      description: form.description.trim(),
-      price: Number(form.price) || 0,
-      metadata: parsedMeta,
-      isActive: form.isActive,
-    }
-    const res = editing
-      ? await call(`/api/admin/extra-services/${editing.id}`, { method: 'PATCH', body: payload })
-      : await call('/api/admin/extra-services', { method: 'POST', body: payload })
-    setSaving(false)
-    if (!res.ok) {
-      setFormError(res.data?.error || 'Không lưu được dịch vụ.')
-      return
-    }
-    setNotice(editing ? `Đã cập nhật dịch vụ: ${form.name}` : `Đã thêm dịch vụ: ${form.name}`)
-    setForm(null)
-    load()
-  }
-
-  const toggleActive = async (row) => {
-    const res = await call(`/api/admin/extra-services/${row.id}`, {
-      method: 'PATCH',
-      body: { isActive: !row.is_active },
-    })
-    if (!res.ok) {
-      setError(res.data?.error || 'Không đổi được trạng thái dịch vụ.')
-      return
-    }
-    setNotice(`Đã đổi trạng thái: ${row.name}`)
-    load()
-  }
-
-  const filtered = items.filter((it) => categoryFilter === 'all' || it.category === categoryFilter)
-
-  const CATEGORY_NAMES = {
-    tour: 'Vui chơi / Tour',
-    airport_transfer: 'Đưa đón sân bay',
-    bus: 'Xe khách',
-    train: 'Tàu hỏa',
-    insurance: 'Bảo hiểm du lịch',
-  }
-
-  const CATEGORY_ICONS = {
-    tour: FerrisWheel,
-    airport_transfer: CarTaxiFront,
-    bus: Bus,
-    train: TrainFront,
-    insurance: ShieldCheck,
-  }
-
-  return (
-    <div className="admin-section">
-      <div className="admin-toolbar">
-        {onBack && (
-          <button type="button" onClick={onBack}>
-            <ArrowLeft size={14} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Quay lại Combo
-          </button>
-        )}
-        <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
-          <option value="all">Tất cả loại dịch vụ ({items.length})</option>
-          <option value="tour">Tour / Vui chơi</option>
-          <option value="airport_transfer">Đưa đón sân bay</option>
-          <option value="bus">Xe khách</option>
-          <option value="train">Tàu hỏa</option>
-          <option value="insurance">Bảo hiểm</option>
-        </select>
-        <button type="button" className="primary" onClick={openCreate}>
-          <Plus size={14} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Thêm dịch vụ mới
-        </button>
-        <span className="admin-count">{filtered.length} dịch vụ</span>
-      </div>
-
-      <ErrorBar message={error} onRetry={load} />
-      {notice && <div className="admin-notice" role="status">{notice}</div>}
-
-      {filtered.length === 0 ? (
-        <Empty text={loading ? 'Đang tải dịch vụ...' : 'Chưa có dịch vụ nào trong danh mục này.'} />
-      ) : (
-        <div className="admin-table-wrap">
-          <table className="admin-table">
-            <thead>
-              <tr>
-                <th>Dịch vụ</th>
-                <th>Phân loại</th>
-                <th>Giá niêm yết</th>
-                <th>Thông số chi tiết</th>
-                <th>Trạng thái</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((row) => (
-                <tr key={row.id} className={row.is_active ? '' : 'muted'}>
-                  <td>
-                    <b>{row.name}</b>
-                    <small>{row.description}</small>
-                  </td>
-                  <td>
-                    <span className="admin-tag ok" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                      {(() => {
-                        const CatIcon = CATEGORY_ICONS[row.category]
-                        return CatIcon ? <CatIcon size={13} strokeWidth={1.8} /> : null
-                      })()}
-                      {CATEGORY_NAMES[row.category] || row.category}
-                    </span>
-                  </td>
-                  <td className="num"><b>{money(row.price)}</b></td>
-                  <td>
-                    <small style={{ fontFamily: 'monospace' }}>
-                      {row.metadata ? Object.entries(row.metadata).slice(0, 3).map(([k, v]) => `${k}: ${v}`).join(' · ') : '—'}
-                    </small>
-                  </td>
-                  <td>
-                    <Toggle checked={Boolean(row.is_active)} onChange={() => toggleActive(row)} labelOn="Đang bán" labelOff="Ngừng bán" />
-                  </td>
-                  <td className="admin-actions">
-                    <button type="button" onClick={() => openEdit(row)}>Sửa</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {form && (
-        <Modal title={editing ? `Sửa: ${editing.name}` : 'Thêm dịch vụ mở rộng mới'} onClose={() => setForm(null)}>
-          <div className="admin-form">
-            <Field label="Phân loại dịch vụ">
-              <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
-                <option value="tour">Tour & Hoạt động vui chơi</option>
-                <option value="airport_transfer">Đưa đón sân bay</option>
-                <option value="bus">Xe khách liên tỉnh</option>
-                <option value="train">Vé tàu hỏa</option>
-                <option value="insurance">Bảo hiểm du lịch</option>
-              </select>
-            </Field>
-            <Field label="Tên dịch vụ" wide>
-              <input value={form.name} maxLength={120} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            </Field>
-            <Field label="Giá niêm yết (₫)">
-              <input value={form.price} inputMode="numeric" onChange={(e) => setForm({ ...form, price: e.target.value })} />
-            </Field>
-            <Field label="Mô tả dịch vụ" wide>
-              <textarea value={form.description} maxLength={400} rows={2} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-            </Field>
-            <Field label="Metadata (JSON thông số phụ)" wide>
-              <textarea value={form.metadataText} rows={3} style={{ fontFamily: 'monospace', fontSize: '12px' }} onChange={(e) => setForm({ ...form, metadataText: e.target.value })} />
-            </Field>
-            <label className="admin-check">
-              <input type="checkbox" checked={form.isActive} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} />
-              Đang kinh doanh
             </label>
             {formError && <p className="admin-login-error" role="alert">{formError}</p>}
             <div className="admin-form-actions">
@@ -2466,7 +1829,7 @@ const PROMO_COLORS = [
   { id: 'purple', label: 'Tím' },
   { id: 'red', label: 'Đỏ' },
 ]
-const SERVICE_LABELS = { flight: 'Vé máy bay', hotel: 'Khách sạn', combo: 'Combo' }
+const SERVICE_LABELS = { hotel: 'Khách sạn' }
 
 function PromoCrudSection({ call }) {
   const [rows, setRows] = useState([])
@@ -3265,15 +2628,8 @@ function ExportExcelModal({ onClose, defaultRange = '30d' }) {
             <div>
               <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '4px' }}>Loại dịch vụ:</label>
               <select value={serviceType} onChange={(e) => setServiceType(e.target.value)} style={{ width: '100%' }}>
-                <option value="all">Tất cả dịch vụ</option>
-                <option value="flight">Vé máy bay</option>
+                <option value="all">Tất cả (Khách sạn)</option>
                 <option value="hotel">Khách sạn</option>
-                <option value="combo">Combo du lịch</option>
-                <option value="activity">Vui chơi & Trải nghiệm</option>
-                <option value="car">Đưa đón sân bay</option>
-                <option value="bus">Xe khách</option>
-                <option value="train">Tàu hỏa</option>
-                <option value="insurance">Bảo hiểm</option>
               </select>
             </div>
           </div>

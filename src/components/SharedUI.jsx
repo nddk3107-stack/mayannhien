@@ -8,12 +8,13 @@ import {
   Crosshair,
   ExternalLink,
   Globe,
+  Headset,
   Loader2,
+  Lock,
   Map,
   MapPin,
   MessageSquare,
   Navigation,
-  Plane,
   RotateCcw,
   SlidersHorizontal,
   Sparkles,
@@ -347,33 +348,6 @@ export function EmptyResult({ text }) {
   )
 }
 
-export function FlightCard({ flight, onChoose }) {
-  const originalPrice = Math.round((flight.price * 1.18) / 10000) * 10000
-
-  return (
-    <article className="flight-card man-flight-card">
-      <div className="airline-logo">{flight.logo || <Plane size={18} strokeWidth={1.8} />}</div>
-      <div className="flight-main">
-        <div className="flight-top">
-          <h3>{flight.airline}</h3>
-          <span className="flight-tag-badge">{flight.tag}</span>
-        </div>
-        <div className="route-row">
-          <div><b>{flight.depart}</b><small>{flight.from}</small></div>
-          <div className="route-line"><span>{flight.duration}</span></div>
-          <div><b>{flight.arrive}</b><small>{flight.to}</small></div>
-        </div>
-      </div>
-      <div className="price-box">
-        <span className="flight-original-price">{formatCurrency(originalPrice)}</span>
-        <strong className="flight-final-price">{formatCurrency(flight.price)}</strong>
-        <small>/khách · Đã gồm thuế phí</small>
-        <button type="button" className="pay-cta-btn" onClick={() => onChoose(flight)}>Chọn vé</button>
-      </div>
-    </article>
-  )
-}
-
 export function HotelCard({ hotel, onChoose, onOpenReviews, chooseLabel = 'Chọn phòng' }) {
   const originalPrice = Math.round(hotel.price * 1.22)
   const hasPromoFlag = Boolean(hotel.promo || hotel.hasPromo)
@@ -482,19 +456,17 @@ export function HotelCard({ hotel, onChoose, onOpenReviews, chooseLabel = 'Chọ
 
 export function SearchSummary({ search, onClear }) {
   if (!search) return null
-  const dateText = search.tripType === 'Một chiều'
-    ? search.dates.depart
-    : (
-      <>
-        {search.dates.depart} <ArrowRight size={13} strokeWidth={1.8} style={{ verticalAlign: 'middle' }} /> {search.dates.ret}
-      </>
-    )
+  const dateText = (
+    <>
+      Nhận phòng {search.dates.depart} <ArrowRight size={13} strokeWidth={1.8} style={{ verticalAlign: 'middle' }} /> Trả phòng {search.dates.ret}
+    </>
+  )
 
   return (
     <div className="search-summary">
       <div>
-        <b>Kết quả cho "{search.keyword}"</b>
-        <span>{search.tripType} · {dateText} · {search.passengers} khách</span>
+        <b>Kết quả khách sạn cho "{search.keyword}"</b>
+        <span>{dateText} · {search.passengers} khách</span>
       </div>
       <button type="button" onClick={onClear}>Xóa bộ tìm kiếm</button>
     </div>
@@ -930,6 +902,89 @@ export function InteractiveMapModal({
                 Chọn phòng ngay <ArrowRight size={14} strokeWidth={2} style={{ verticalAlign: 'middle', marginLeft: 4 }} />
               </button>
             </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/* ==================== MODAL THANH TOÁN AN TOÀN & HỖ TRỢ 24/7 ==================== */
+export function TrustInfoModal({ activeModal, onClose }) {
+  const [messages, setMessages] = useState([
+    { from: 'bot', text: 'Xin chào! Đội ngũ hỗ trợ 24/7 Mây An Nhiên luôn sẵn sàng giúp bạn. Bạn cần hỗ trợ đặt phòng khách sạn gì?' },
+  ])
+  const [input, setInput] = useState('')
+
+  if (!activeModal) return null
+
+  const quickReplies = [
+    'Chính sách hoàn hủy phòng',
+    'Thanh toán SePay / MoMo / Ví',
+    'Đổi ngày nhận / trả phòng',
+    'Gặp nhân viên lễ tân tư vấn',
+  ]
+
+  const sendReply = (text) => {
+    const clean = text.trim()
+    if (!clean) return
+    let answer = 'Cảm ơn bạn đã nhắn tin! Yêu cầu của bạn đã được chuyển tới bộ phận đặt phòng (Hotline 1900 6868).'
+    if (/hủy|hoàn/i.test(clean)) answer = 'Bạn có thể tự hủy đơn trực tiếp tại mục "Đặt chỗ của tôi". Các phòng có nhãn "Miễn phí hủy phòng" được hoàn 100%.'
+    else if (/momo|sepay|ví|thanh toán/i.test(clean)) answer = 'Mây An Nhiên hỗ trợ thanh toán qua SePay VietQR, Ví Mây An Nhiên Pay, MoMo và thẻ ngân hàng.'
+    else if (/đổi ngày/i.test(clean)) answer = 'Để đổi ngày nhận hoặc trả phòng, vui lòng cung cấp mã đơn (MANxxxxxxx) hoặc gọi 1900 6868 để được hỗ trợ miễn phí.'
+    setMessages((prev) => [...prev, { from: 'user', text: clean }, { from: 'bot', text: answer }])
+    setInput('')
+  }
+
+  return (
+    <div className="login-overlay" onClick={onClose} role="presentation">
+      <div className="momo-seat-modal compact" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+        <button type="button" className="login-close" onClick={onClose} aria-label="Đóng">
+          <X size={18} strokeWidth={1.8} />
+        </button>
+
+        {activeModal === 'security' ? (
+          <div className="trust-modal-body">
+            <h3>
+              <Lock size={18} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Thanh toán an toàn & Bảo mật
+            </h3>
+            <p className="muted">Mọi giao dịch đặt phòng trên Mây An Nhiên đều được mã hóa và bảo vệ nhiều lớp.</p>
+            <ul className="ins-perks">
+              <li><Check size={14} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Hỗ trợ SePay VietQR, Ví Mây An Nhiên Pay, MoMo & Thẻ ngân hàng</li>
+              <li><Check size={14} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Phiên đăng nhập bảo vệ bằng HttpOnly Cookie & chống CSRF</li>
+              <li><Check size={14} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Chống tạo trùng đơn đặt phòng (Idempotency Key) khi bấm thanh toán</li>
+              <li><Check size={14} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Hoàn tiền minh bạch theo chính sách từng khách sạn & resort</li>
+            </ul>
+            <button type="button" className="pay-btn" onClick={onClose}>Đã hiểu</button>
+          </div>
+        ) : (
+          <div className="trust-modal-body">
+            <h3>
+              <Headset size={18} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Hỗ trợ khách hàng 24/7
+            </h3>
+            <p className="muted">Hotline: <b>1900 6868</b> · Email: <b>hotro@mayan.vn</b></p>
+            <div className="support-chat-box">
+              {messages.map((m, idx) => (
+                <div key={idx} className={`chat-bubble ${m.from}`}>{m.text}</div>
+              ))}
+            </div>
+            <div className="support-quick-chips">
+              {quickReplies.map((q) => (
+                <button type="button" key={q} className="momo-filter-chip" onClick={() => sendReply(q)}>{q}</button>
+              ))}
+            </div>
+            <form
+              className="support-chat-form"
+              onSubmit={(e) => { e.preventDefault(); sendReply(input) }}
+            >
+              <input
+                value={input}
+                maxLength={200}
+                placeholder="Nhập câu hỏi của bạn..."
+                onChange={(e) => setInput(e.target.value)}
+              />
+              <button type="submit" className="pay-btn">Gửi</button>
+            </form>
           </div>
         )}
       </div>

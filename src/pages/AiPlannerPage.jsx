@@ -2,7 +2,6 @@
 import { useState } from 'react'
 import {
   AlertTriangle,
-  ArrowRight,
   Bot,
   Building2,
   Calendar,
@@ -10,12 +9,10 @@ import {
   CheckCircle2,
   CloudSun,
   Compass,
-  FerrisWheel,
   Flower2,
   Globe,
   MapPin,
   Moon,
-  Plane,
   Sailboat,
   Sparkles,
   Star,
@@ -34,7 +31,7 @@ const PRESET_CHIPS = [
   { icon: Sailboat, label: 'Du ngoạn Vịnh Hạ Long', prompt: 'Du ngoạn Vịnh Hạ Long 2 ngày 1 đêm cao cấp cho 2 người ngân sách 6 triệu' },
 ]
 
-export function AiPlannerPage({ session: _session, onNavigate, onChooseItem }) {
+export function AiPlannerPage({ session: _session, onNavigate, onBookHotel }) {
   const [prompt, setPrompt] = useState('Du lịch Đà Nẵng 3 ngày 2 đêm ngân sách 5 triệu cho 2 người')
   const [loading, setLoading] = useState(false)
   const [plan, setPlan] = useState(null)
@@ -65,33 +62,14 @@ export function AiPlannerPage({ session: _session, onNavigate, onChooseItem }) {
     }
   }
 
-    const handleOneClickBooking = () => {
+  const handleOneClickBooking = () => {
     if (!plan) return
     const departDate = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
     const returnDate = new Date(Date.now() + (7 + plan.nights) * 86400000).toISOString().slice(0, 10)
-    const comboPackageItem = {
-      id: "ai-pkg-" + plan.selectedHotel.id,
-      serviceType: "combo",
-      name: "Gói Du Lịch AI: " + plan.destination + " (" + plan.days + "N" + plan.nights + "Đ)",
-      price: plan.pricing?.totalRealCost || plan.totalCost || 0,
-      location: plan.destination,
-      description: plan.summary,
-      selectedMeta: {
-        destination: plan.destination,
-        departDate,
-        returnDate,
-        hotelName: plan.selectedHotel.name,
-        roomName: plan.selectedRoom.name,
-        flightInfo: plan.selectedFlight.airline + " (" + plan.selectedFlight.from + " → " + plan.selectedFlight.to + ")",
-        seatClass: "Phổ thông",
-        seat: "2A",
-        extras: (plan.pricing?.breakdown?.extras || plan.costBreakdown?.extraServices || plan.selectedExtraServices || []).map((e) => e.name).join(", "),
-      },
-    }
-    if (typeof onChooseItem === "function") {
-      onChooseItem(comboPackageItem, "checkout")
+    if (typeof onBookHotel === 'function') {
+      onBookHotel(plan.selectedHotel, plan.selectedRoom, { depart: departDate, ret: returnDate })
     } else {
-      onNavigate?.("checkout")
+      onNavigate?.('hotel')
     }
   }
 
@@ -299,42 +277,18 @@ export function AiPlannerPage({ session: _session, onNavigate, onChooseItem }) {
             </div>
           )}
 
-          {/* Selected Real Services Grid */}
+          {/* Selected Real Hotel & Room */}
           <h2 style={{ fontSize: '1.4rem', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Building2 size={22} strokeWidth={1.8} /> Dịch vụ thực tế được đề xuất
+            <Building2 size={22} strokeWidth={1.8} /> Khách sạn & Phòng nghỉ được đề xuất
           </h2>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '20px', marginBottom: '32px' }}>
-            {/* Flight Card */}
-            {plan.selectedFlight && (
-              <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-default)', borderRadius: '16px', padding: '20px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                    <span style={{ background: 'rgba(14,165,233,0.15)', color: 'var(--brand-primary)', padding: '4px 10px', borderRadius: '12px', fontSize: '0.8rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                      <Plane size={14} strokeWidth={1.8} /> Chuyến bay
-                    </span>
-                    <span style={{ fontWeight: 600, color: 'var(--brand-primary)' }}>{plan.selectedFlight.airline}</span>
-                  </div>
-                  <h3 style={{ margin: '0 0 8px 0', fontSize: '1.1rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    {plan.selectedFlight.from} <ArrowRight size={15} strokeWidth={1.8} /> {plan.selectedFlight.to}
-                  </h3>
-                  <p style={{ margin: '0 0 12px 0', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-                    Giờ bay: {plan.selectedFlight.depart} - {plan.selectedFlight.arrive} ({plan.selectedFlight.duration})
-                  </p>
-                </div>
-                <div style={{ borderTop: '1px solid var(--border-default)', paddingTop: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{plan.guests} vé</span>
-                  <span style={{ fontWeight: 700, color: 'color-mix(in srgb, #dc2626 55%, var(--text-primary))' }}>{new Intl.NumberFormat('vi-VN').format(plan.selectedFlight.price * plan.guests)}₫</span>
-                </div>
-              </div>
-            )}
-
             {/* Hotel Card */}
             {plan.selectedHotel && (
               <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-default)', borderRadius: '16px', padding: '20px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
                     <span style={{ background: 'rgba(245,158,11,0.18)', color: 'var(--text-primary)', padding: '4px 10px', borderRadius: '12px', fontSize: '0.8rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                      <Building2 size={14} strokeWidth={1.8} /> Khách sạn
+                      <Building2 size={14} strokeWidth={1.8} /> Khách sạn đề xuất
                     </span>
                     <span style={{ color: 'color-mix(in srgb, #f59e0b 55%, var(--text-primary))', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
                       {Array.from({ length: Number(plan.selectedHotel.stars) || 4 }).map((_, idx) => (
@@ -353,34 +307,8 @@ export function AiPlannerPage({ session: _session, onNavigate, onChooseItem }) {
                   )}
                 </div>
                 <div style={{ borderTop: '1px solid var(--border-default)', paddingTop: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{plan.nights} đêm</span>
-                  <span style={{ fontWeight: 700, color: 'color-mix(in srgb, #dc2626 55%, var(--text-primary))' }}>{new Intl.NumberFormat('vi-VN').format(plan.costBreakdown.room.total)}₫</span>
-                </div>
-              </div>
-            )}
-
-            {/* Extra Services Card */}
-            {plan.selectedExtraServices && plan.selectedExtraServices.length > 0 && (
-              <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-default)', borderRadius: '16px', padding: '20px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                    <span style={{ background: 'rgba(34,197,94,0.18)', color: 'var(--text-primary)', padding: '4px 10px', borderRadius: '12px', fontSize: '0.8rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                      <FerrisWheel size={14} strokeWidth={1.8} /> Dịch vụ trải nghiệm
-                    </span>
-                    <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{plan.selectedExtraServices.length} mục</span>
-                  </div>
-                  {plan.selectedExtraServices.map((extra) => (
-                    <div key={extra.id} style={{ marginBottom: '10px' }}>
-                      <div style={{ fontWeight: 600, fontSize: '0.95rem' }}>• {extra.name}</div>
-                      <div style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>{extra.description}</div>
-                    </div>
-                  ))}
-                </div>
-                <div style={{ borderTop: '1px solid var(--border-default)', paddingTop: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Tất cả dịch vụ</span>
-                  <span style={{ fontWeight: 700, color: 'color-mix(in srgb, #dc2626 55%, var(--text-primary))' }}>
-                    {new Intl.NumberFormat('vi-VN').format(plan.costBreakdown.extraServices.reduce((acc, c) => acc + c.total, 0))}₫
-                  </span>
+                  <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{plan.nights} đêm lưu trú</span>
+                  <span style={{ fontWeight: 700, color: 'color-mix(in srgb, #dc2626 55%, var(--text-primary))' }}>{new Intl.NumberFormat('vi-VN').format(plan.costBreakdown?.room?.total || plan.totalCost)}₫</span>
                 </div>
               </div>
             )}
@@ -465,8 +393,8 @@ export function AiPlannerPage({ session: _session, onNavigate, onChooseItem }) {
                   gap: '8px',
                 }}
               >
-                {bookingLoading ? 'Đang tạo đơn đặt hàng...' : (
-                  <><Sparkles size={18} strokeWidth={1.8} /> Đặt trọn gói 1 chạm ngay</>
+                {bookingLoading ? 'Đang chuyển trang đặt phòng...' : (
+                  <><Sparkles size={18} strokeWidth={1.8} /> Đặt phòng đề xuất ngay</>
                 )}
               </button>
             </div>

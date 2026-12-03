@@ -12,9 +12,6 @@ import {
 import './styles/App.css'
 import { CatalogCtx } from './data/CatalogContext.js'
 import {
-  services,
-  navItems,
-  flights,
   hotels,
   promos,
   localRooms,
@@ -22,7 +19,6 @@ import {
   defaultReturn,
   todayISO,
   pageFromHash,
-  getPromoRate,
   loadBookings,
   loadSession,
   loadTraveler,
@@ -44,17 +40,14 @@ import Footer from './components/Footer.jsx'
 import MobileBottomNav from './components/MobileBottomNav.jsx'
 import PwaInstallBanner from './components/PwaInstallBanner.jsx'
 import { LoginModal, RegisterModal } from './components/AuthModals.jsx'
-import FlightBookingMomo from './components/FlightBookingMomo.jsx'
 import SepayModal from './components/SepayModal.jsx'
 import HotelReviews from './components/HotelReviews.jsx'
-import { PageHero, SkeletonList } from './components/SharedUI.jsx'
+import { PageHero, SkeletonList, TrustInfoModal } from './components/SharedUI.jsx'
 
 // Pages
 import HomePage from './pages/HomePage.jsx'
 import HotelPage from './pages/HotelPage.jsx'
-import ComboPage from './pages/ComboPage.jsx'
 import RoomsPage from './pages/RoomsPage.jsx'
-import CheckoutPage from './pages/CheckoutPage.jsx'
 import HotelCheckoutPage from './pages/HotelCheckoutPage.jsx'
 import BookingsPage from './pages/BookingsPage.jsx'
 import ProfilePage from './pages/ProfilePage.jsx'
@@ -62,21 +55,12 @@ import NotFoundPage from './pages/NotFoundPage.jsx'
 import AdminApp from './pages/Admin.jsx'
 import AiPlannerPage from './pages/AiPlannerPage.jsx'
 import StaffScannerPage from './pages/StaffScannerPage.jsx'
-import {
-  ActivityPage,
-  AirportTransferPage,
-  BusPage,
-  TrainPage,
-  InsurancePage,
-  TrustInfoModal,
-} from './pages/ExtraServicePages.jsx'
 
 export default function App() {
   const [page, setPage] = useState(() => pageFromHash())
   const [service, setService] = useState('hotel')
   const [tripType, setTripType] = useState('Khứ hồi')
   const [keyword, setKeyword] = useState('Đà Nẵng')
-  const [selectedItem, setSelectedItem] = useState(null)
   const [promo, setPromo] = useState(promos[0])
   const [passengers, setPassengers] = useState(2)
   const [toast, setToast] = useState('')
@@ -94,7 +78,7 @@ export default function App() {
   const [sepayBooking, setSepayBooking] = useState(null)
   const [selectedHotelId, setSelectedHotelId] = useState(loadHotelSelection)
   const [selectedRoomIds, setSelectedRoomIds] = useState(loadRoomSelection)
-  const [catalog, setCatalog] = useState({ flights, hotels, promos, rooms: localRooms })
+  const [catalog, setCatalog] = useState({ hotels, promos, rooms: localRooms })
   const [catalogStatus, setCatalogStatus] = useState('loading')
   const [catalogNonce, setCatalogNonce] = useState(0)
 
@@ -273,12 +257,10 @@ export default function App() {
       })
       .then((data) => {
         if (!active) return
-        if (Array.isArray(data?.flights) && data.flights.length > 0 && Array.isArray(data?.hotels) && data.hotels.length > 0) {
+        if (Array.isArray(data?.hotels) && data.hotels.length > 0) {
           setCatalog({
-            flights: data.flights,
             hotels: data.hotels,
             promos: Array.isArray(data.promos) && data.promos.length > 0 ? data.promos : promos,
-            combos: Array.isArray(data.combos) ? data.combos : null,
             rooms: Array.isArray(data.rooms) && data.rooms.length > 0 ? data.rooms : localRooms,
           })
         }
@@ -299,19 +281,11 @@ export default function App() {
     setReviewModalHotel(null)
     window.scrollTo({ top: 0, behavior: 'smooth' })
     const titles = {
-      home: 'Mây An Nhiên - Đặt dịch vụ du lịch',
-      flight: 'Vé máy bay - Mây An Nhiên',
-      hotel: 'Khách sạn - Mây An Nhiên',
-      combo: 'Combo du lịch - Mây An Nhiên',
-      activity: 'Vui chơi & Trải nghiệm - Mây An Nhiên',
-      car: 'Đưa đón sân bay - Mây An Nhiên',
-      bus: 'Xe khách - Mây An Nhiên',
-      train: 'Tàu hỏa - Mây An Nhiên',
-      insurance: 'Bảo hiểm du lịch - Mây An Nhiên',
-      checkout: 'Thanh toán - Mây An Nhiên',
+      home: 'Mây An Nhiên - Đặt phòng Khách sạn & Nghỉ dưỡng',
+      hotel: 'Khách sạn & Resort - Mây An Nhiên',
       rooms: 'Chọn phòng - Mây An Nhiên',
       'checkout-hotel': 'Thanh toán đặt phòng - Mây An Nhiên',
-      bookings: 'Đặt chỗ của tôi - Mây An Nhiên',
+      bookings: 'Đặt phòng của tôi - Mây An Nhiên',
       profile: 'Hồ sơ cá nhân - Mây An Nhiên',
       'ai-planner': 'Lập lịch trình AI - Mây An Nhiên',
       'staff/scanner': 'Quét vé Lễ tân - Mây An Nhiên',
@@ -320,12 +294,6 @@ export default function App() {
     }
     document.title = titles[page] || 'Mây An Nhiên'
   }, [page])
-
-  const selectedPrice = useMemo(() => {
-    if (!selectedItem) return 0
-    const rate = getPromoRate(promo, selectedItem)
-    return Math.round(selectedItem.price * (1 - rate))
-  }, [selectedItem, promo])
 
   const catalogValue = useMemo(
     () => ({
@@ -345,15 +313,17 @@ export default function App() {
     toastTimer.current = window.setTimeout(() => setToast(''), 2800)
   }
 
-  const chooseItem = (item, nextPage = 'checkout') => {
-    setSelectedItem(item)
-    setPage(nextPage)
-    notify(`Đã chọn ${item.name || item.airline}. Vui lòng kiểm tra thông tin trước khi thanh toán.`)
-  }
-
   const openRooms = (hotel) => {
+    if (!hotel?.id) {
+      setPage('hotel')
+      return
+    }
     setSelectedHotelId(hotel.id)
     setPage('rooms')
+  }
+
+  const chooseItem = (item) => {
+    openRooms(item)
   }
 
   const openRoomCheckout = (hotel, room) => {
@@ -376,23 +346,16 @@ export default function App() {
       return
     }
     if (!dates.depart || dates.depart < todayISO) {
-      notify('Ngày đi phải từ hôm nay trở về sau.')
+      notify('Ngày nhận phòng phải từ hôm nay trở về sau.')
       return
     }
-    if (tripType !== 'Một chiều' && !dates.ret) {
-      notify('Vui lòng chọn ngày về.')
+    if (!dates.ret || dates.ret <= dates.depart) {
+      notify('Ngày trả phòng phải sau ngày nhận phòng. Vui lòng chọn lại.')
       return
     }
-    if (tripType !== 'Một chiều' && dates.ret < dates.depart) {
-      notify('Ngày về phải sau ngày đi. Vui lòng chọn lại.')
-      return
-    }
-    const targetPage = ['flight', 'hotel', 'combo', 'activity', 'car', 'bus', 'train', 'insurance'].includes(service)
-      ? service
-      : 'flight'
-    setAppliedSearch({ keyword: trimmed, service, tripType, dates, passengers })
-    setPage(targetPage)
-    notify(`Đang tìm ${services.find((item) => item.id === service)?.label.toLowerCase()} cho "${trimmed}"`)
+    setAppliedSearch({ keyword: trimmed, service: 'hotel', tripType: 'Khách sạn', dates, passengers })
+    setPage('hotel')
+    notify(`Đang tìm khách sạn cho "${trimmed}"`)
   }
 
   const refreshBookings = async (email = session?.email) => {
@@ -630,9 +593,7 @@ export default function App() {
         <Navbar
           page={page}
           setPage={(nextPage) => {
-            if (['flight', 'hotel', 'combo', 'activity', 'car', 'bus', 'train', 'insurance'].includes(nextPage)) {
-              setService(nextPage)
-            }
+            if (nextPage === 'hotel') setService('hotel')
             setPage(nextPage)
           }}
           session={session}
@@ -679,25 +640,6 @@ export default function App() {
             />
           )}
 
-          {page === 'flight' && (
-            <FlightBookingMomo
-              flights={catalog.flights}
-              loading={catalogStatus === 'loading'}
-              filters={filters}
-              setFilters={setFilters}
-              dates={dates}
-              setDates={setDates}
-              tripType={tripType}
-              setTripType={setTripType}
-              passengers={passengers}
-              setPassengers={setPassengers}
-              todayISO={todayISO}
-              search={appliedSearch}
-              onClearSearch={() => setAppliedSearch(null)}
-              onChoose={chooseItem}
-            />
-          )}
-
           {page === 'hotel' && (
             <HotelPage
               onChoose={openRooms}
@@ -709,111 +651,7 @@ export default function App() {
             />
           )}
 
-          {page === 'combo' && (
-            <ComboPage
-              onChoose={chooseItem}
-              dates={dates}
-              setDates={setDates}
-              passengers={passengers}
-              setPassengers={setPassengers}
-              search={appliedSearch}
-              onClearSearch={() => setAppliedSearch(null)}
-            />
-          )}
-
-          {page === 'activity' && (
-            <ActivityPage
-              dates={dates}
-              setDates={setDates}
-              passengers={passengers}
-              setPassengers={setPassengers}
-              todayISO={todayISO}
-              onChoose={chooseItem}
-              onBack={() => setPage('home')}
-            />
-          )}
-
-          {page === 'car' && (
-            <AirportTransferPage
-              dates={dates}
-              setDates={setDates}
-              todayISO={todayISO}
-              onChoose={chooseItem}
-              onBack={() => setPage('home')}
-            />
-          )}
-
-          {page === 'bus' && (
-            <BusPage
-              dates={dates}
-              setDates={setDates}
-              passengers={passengers}
-              setPassengers={setPassengers}
-              todayISO={todayISO}
-              onChoose={chooseItem}
-              onBack={() => setPage('home')}
-            />
-          )}
-
-          {page === 'train' && (
-            <TrainPage
-              dates={dates}
-              setDates={setDates}
-              passengers={passengers}
-              setPassengers={setPassengers}
-              todayISO={todayISO}
-              onChoose={chooseItem}
-              onBack={() => setPage('home')}
-            />
-          )}
-
-          {page === 'insurance' && (
-            <InsurancePage
-              dates={dates}
-              setDates={setDates}
-              passengers={passengers}
-              setPassengers={setPassengers}
-              todayISO={todayISO}
-              onChoose={chooseItem}
-              onBack={() => setPage('home')}
-            />
-          )}
-
           {page === 'notfound' && <NotFoundPage onHome={() => setPage('home')} />}
-
-          {page === 'checkout' && (
-            <CheckoutPage
-              selectedItem={selectedItem}
-              promo={promo}
-              setPromo={setPromo}
-              selectedPrice={selectedPrice}
-              passengers={passengers}
-              setPassengers={setPassengers}
-              traveler={traveler}
-              setTraveler={setTraveler}
-              dates={dates}
-              tripType={tripType}
-              destination={appliedSearch?.keyword || keyword}
-              session={session}
-              onBack={() => setPage('home')}
-              onInvalid={notify}
-              onRequireLogin={requireLogin}
-              onPickService={(id) => setPage(id)}
-              onPay={async (booking) => {
-                setBookings((current) => [booking, ...current.filter((entry) => entry.code !== booking.code)])
-                setPage('bookings')
-                const isSepay = String(booking?.paymentMethod || '').toLowerCase().includes('sepay')
-                  || String(booking?.paymentMethod || '').toLowerCase().includes('vietqr')
-                  || booking?.status === 'Chờ thanh toán'
-                if (isSepay) {
-                  setSepayBooking(booking)
-                  notify(`Đơn ${booking.code} đã được tạo! Quét mã VietQR để hoàn tất thanh toán.`)
-                } else {
-                  notify(`Đặt chỗ thành công! Mã đơn: ${booking.code}`)
-                }
-              }}
-            />
-          )}
 
           {page === 'rooms' && (
             <RoomsPage
@@ -898,7 +736,7 @@ export default function App() {
               />
             ) : (
               <section className="page container bookings-page">
-                <PageHero icon={<ReceiptText size={28} strokeWidth={1.8} />} title="Đặt chỗ của tôi" text="Theo dõi các đơn vé máy bay, khách sạn và combo đã đặt trên Mây An Nhiên." />
+                <PageHero icon={<ReceiptText size={28} strokeWidth={1.8} />} title="Đặt phòng của tôi" text="Theo dõi các đơn đặt phòng khách sạn & resort trên Mây An Nhiên." />
                 <div className="empty-bookings login-required">
                   <span><Lock size={36} strokeWidth={1.8} /></span>
                   <h2>Bạn cần đăng nhập</h2>
@@ -934,7 +772,18 @@ export default function App() {
             <AiPlannerPage
               session={session}
               onNavigate={(p) => setPage(p)}
-              onChooseItem={chooseItem}
+              onBookHotel={(hotel, room, stayDates) => {
+                if (stayDates?.depart && stayDates?.ret) {
+                  setDates({ depart: stayDates.depart, ret: stayDates.ret })
+                }
+                if (hotel && room) {
+                  openRoomCheckout(hotel, room)
+                } else if (hotel) {
+                  openRooms(hotel)
+                } else {
+                  setPage('hotel')
+                }
+              }}
             />
           )}
         </main>
@@ -944,9 +793,7 @@ export default function App() {
         <MobileBottomNav
           page={page}
           setPage={(nextPage) => {
-            if (['flight', 'hotel', 'combo', 'activity', 'car', 'bus', 'train', 'insurance'].includes(nextPage)) {
-              setService(nextPage)
-            }
+            if (nextPage === 'hotel') setService('hotel')
             setPage(nextPage)
           }}
           session={session}

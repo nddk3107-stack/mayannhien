@@ -1,14 +1,7 @@
 // src/data/constants.js — Hằng số dữ liệu và tiện ích định dạng dùng chung
 import { createElement } from 'react'
 import {
-  Plane,
   Building2,
-  Gift,
-  FerrisWheel,
-  CarTaxiFront,
-  Bus,
-  TrainFront,
-  ShieldCheck,
   BedDouble,
   Snowflake,
   ShowerHead,
@@ -36,129 +29,13 @@ export const formatCurrency = (value) =>
   }).format(value)
 
 export const services = [
-  { id: 'flight', icon: ic(Plane, 20), label: 'Vé máy bay' },
   { id: 'hotel', icon: ic(Building2, 20), label: 'Khách sạn' },
-  { id: 'combo', icon: ic(Gift, 20), label: 'Combo tiết kiệm' },
-  { id: 'activity', icon: ic(FerrisWheel, 20), label: 'Vui chơi' },
-  { id: 'car', icon: ic(CarTaxiFront, 20), label: 'Đưa đón sân bay' },
-  { id: 'bus', icon: ic(Bus, 20), label: 'Xe khách' },
-  { id: 'train', icon: ic(TrainFront, 20), label: 'Tàu hỏa' },
-  { id: 'insurance', icon: ic(ShieldCheck, 20), label: 'Bảo hiểm' },
 ]
 
 export const navItems = [
   { id: 'home', label: 'Trang chủ' },
-  { id: 'flight', label: 'Vé máy bay' },
   { id: 'hotel', label: 'Khách sạn' },
-  { id: 'combo', label: 'Combo' },
-  { id: 'bookings', label: 'Đặt chỗ của tôi' },
-]
-
-export const flights = [
-  {
-    id: 'VN-184',
-    airline: 'Vietnam Airlines',
-    logo: 'VN',
-    from: 'TP.HCM',
-    to: 'Đà Nẵng',
-    depart: '07:30',
-    arrive: '08:50',
-    duration: '1h 20m',
-    price: 1290000,
-    tag: 'Bay thẳng',
-    hasPromo: true,
-  },
-  {
-    id: 'VJ-642',
-    airline: 'Vietjet Air',
-    logo: 'VJ',
-    from: 'TP.HCM',
-    to: 'Hà Nội',
-    depart: '10:15',
-    arrive: '12:25',
-    duration: '2h 10m',
-    price: 1690000,
-    tag: 'Giá tốt',
-    hasPromo: true,
-  },
-  {
-    id: 'QH-202',
-    airline: 'Bamboo Airways',
-    logo: 'QH',
-    from: 'Hà Nội',
-    to: 'Phú Quốc',
-    depart: '14:40',
-    arrive: '16:55',
-    duration: '2h 15m',
-    price: 1990000,
-    tag: 'Có hành lý',
-    hasPromo: false,
-  },
-  {
-    id: 'VJ-321',
-    airline: 'Vietjet Air',
-    logo: 'VJ',
-    from: 'TP.HCM',
-    to: 'Phú Quốc',
-    depart: '08:15',
-    arrive: '09:20',
-    duration: '1h 05m',
-    price: 990000,
-    tag: 'Giá tốt',
-    hasPromo: true,
-  },
-  {
-    id: 'VN-156',
-    airline: 'Vietnam Airlines',
-    logo: 'VN',
-    from: 'TP.HCM',
-    to: 'Đà Lạt',
-    depart: '09:40',
-    arrive: '10:35',
-    duration: '55m',
-    price: 1150000,
-    tag: 'Bay thẳng',
-    hasPromo: true,
-  },
-  {
-    id: 'VN-118',
-    airline: 'Vietnam Airlines',
-    logo: 'VN',
-    from: 'TP.HCM',
-    to: 'Hạ Long',
-    depart: '06:30',
-    arrive: '08:45',
-    duration: '2h 15m',
-    price: 1350000,
-    tag: 'Bay thẳng',
-    hasPromo: true,
-  },
-  {
-    id: 'VN-134',
-    airline: 'Vietnam Airlines',
-    logo: 'VN',
-    from: 'TP.HCM',
-    to: 'Nha Trang',
-    depart: '11:20',
-    arrive: '12:30',
-    duration: '1h 10m',
-    price: 1050000,
-    tag: 'Bay thẳng',
-    hasPromo: true,
-  },
-  {
-    id: 'VN-215',
-    airline: 'Vietnam Airlines',
-    logo: 'VN',
-    from: 'Hà Nội',
-    to: 'TP.HCM',
-    depart: '17:00',
-    arrive: '19:15',
-    duration: '2h 15m',
-    price: 1750000,
-    tag: 'Chuyến chiều',
-    hasPromo: false,
-  },
+  { id: 'bookings', label: 'Đặt phòng của tôi' },
 ]
 
 export const hotels = [
@@ -356,9 +233,9 @@ export function getHotelCoords(hotel) {
 }
 
 export const promos = [
-  { id: 'p1', title: 'SALECUOITUAN', desc: 'Giảm thêm 12% cho khách sạn', color: 'blue' },
-  { id: 'p2', title: 'BAYNGAY', desc: 'Mã vé máy bay nội địa từ 99K', color: 'orange' },
-  { id: 'p3', title: 'COMBOHE', desc: 'Tiết kiệm đến 25% khi đặt combo', color: 'green' },
+  { id: 'p1', code: 'SALECUOITUAN', title: 'SALECUOITUAN', desc: 'Giảm thêm 12% cho khách sạn', color: 'blue', rate: 0.12, appliesTo: ['hotel'] },
+  { id: 'p2', code: 'MAYANMOI', title: 'MAYANMOI', desc: 'Ưu đãi đến 250K đặt phòng đầu tiên', color: 'orange', rate: 0.1, appliesTo: ['hotel'] },
+  { id: 'p3', code: 'RESORTVIP', title: 'RESORTVIP', desc: 'Tiết kiệm đến 15% cho resort 5 sao', color: 'green', rate: 0.15, appliesTo: ['hotel'] },
 ]
 
 export const destinations = [
@@ -392,9 +269,8 @@ export const defaultReturn = toISO(new Date(Date.now() + 10 * 86400000))
 export const todayISO = toISO(new Date())
 
 export const KNOWN_PAGES = [
-  'home', 'flight', 'hotel', 'combo',
-  'activity', 'car', 'bus', 'train', 'insurance',
-  'checkout', 'rooms', 'checkout-hotel', 'bookings', 'admin', 'profile',
+  'home', 'hotel',
+  'rooms', 'checkout-hotel', 'bookings', 'admin', 'profile',
   'staff/scanner', 'ai-planner',
 ]
 
@@ -473,35 +349,17 @@ export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 export const PHONE_RE = /^(0|\+84)\d{8,10}$/
 
 export const SERVICE_LABELS = {
-  flight: 'Vé máy bay',
   hotel: 'Khách sạn',
-  combo: 'Combo du lịch',
-  activity: 'Vui chơi & Trải nghiệm',
-  car: 'Đưa đón sân bay',
-  bus: 'Xe khách',
-  train: 'Tàu hỏa',
-  insurance: 'Bảo hiểm du lịch',
 }
 
-export const getServiceTypeOfItem = (item) => {
-  if (!item) return 'flight'
-  if (item.serviceType && SERVICE_LABELS[item.serviceType]) return item.serviceType
-  if (item.airline) return 'flight'
-  if (typeof item.id === 'string' && item.id.startsWith('combo')) return 'combo'
-  return 'hotel'
-}
+export const getServiceTypeOfItem = () => 'hotel'
 
 export const getPromoRate = (promoItem, item) => {
   if (!promoItem || !item) return 0
-  const isFlight = Boolean(item.airline)
-  const isCombo = typeof item.id === 'string' && item.id.startsWith('combo')
-  const service = isFlight ? 'flight' : isCombo ? 'combo' : 'hotel'
   if (Number.isFinite(promoItem.rate) && Array.isArray(promoItem.appliesTo)) {
-    return promoItem.appliesTo.includes(service) ? promoItem.rate : 0
+    return promoItem.appliesTo.includes('hotel') ? promoItem.rate : 0
   }
-  if (promoItem.id === 'p3') return isCombo ? 0.25 : 0
-  if (promoItem.id === 'p2') return isFlight || isCombo ? 0.08 : 0
-  return isFlight ? 0 : 0.12
+  return 0.12
 }
 
 export const bookingsKey = (email) => (email ? `may-an-nhien-bookings:${email}` : 'may-an-nhien-bookings')
@@ -555,3 +413,24 @@ export const loadSession = () => {
   } catch { /* dữ liệu hỏng */ }
   return null
 }
+
+export const formatDateVN = (isoStr) => {
+  if (!isoStr) return ''
+  const str = String(isoStr).slice(0, 10)
+  const parts = str.split('-')
+  if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`
+  const d = new Date(isoStr)
+  if (Number.isNaN(d.getTime())) return String(isoStr)
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`
+}
+
+export const BANKS = [
+  { id: 'vcb', name: 'Vietcombank', short: 'VCB', color: '#00602b' },
+  { id: 'tcb', name: 'Techcombank', short: 'TCB', color: '#ed1b24' },
+  { id: 'bidv', name: 'BIDV', short: 'BIDV', color: '#003366' },
+  { id: 'mbb', name: 'MBBank', short: 'MB', color: '#002855' },
+  { id: 'vpb', name: 'VPBank', short: 'VPB', color: '#00843d' },
+  { id: 'acb', name: 'ACB', short: 'ACB', color: '#005baa' },
+  { id: 'vietin', name: 'VietinBank', short: 'CTG', color: '#004a99' },
+  { id: 'tpbank', name: 'TPBank', short: 'TPB', color: '#682a8e' },
+]

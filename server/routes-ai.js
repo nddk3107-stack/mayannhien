@@ -1,7 +1,7 @@
 // server/routes-ai.js — Trợ lý AI Lập Lịch trình Du lịch (AI Travel Planner).
 // Đảm bảo ZERO HALLUCINATION (chỉ chọn từ DB SQLite thật) & Server-Side Price Integrity (tính giá 100% từ DB).
 import express from 'express'
-import { listHotels, listFlights, roomsForHotel, listRooms, listExtraServices } from './db.js'
+import { listHotels, roomsForHotel, listRooms } from './db.js'
 
 export const aiRouter = express.Router()
 
@@ -165,20 +165,17 @@ function generateItinerary({ destName, days, hotelName, highlights, extraService
     let evening = ''
 
     if (i === 1) {
-      morning = `Đón chuyến bay đến điểm đến, xe đưa đón về ${hotelName} làm thủ tục check-in hoặc gửi hành lý an tâm. Thưởng thức đồ uống chào mừng.`
+      morning = `Làm thủ tục nhận phòng hoặc gửi hành lý an tâm tại ${hotelName}. Thưởng thức đồ uống chào mừng.`
       afternoon = `Khởi hành tham quan ${h1}, tận hưởng bầu không khí mát mẻ và ghi lại những khung hình kỷ niệm tuyệt đẹp.`
       evening = `Khám phá ẩm thực nổi danh (${food}), dạo phố ngắm cảnh về đêm và nghỉ ngơi thư giãn tại ${hotelName}.`
     } else if (i === days) {
       morning = `Dùng bữa sáng buffet tại ${hotelName}. Tự do dạo chơi, mua sắm quà lưu niệm hoặc đặc sản địa phương về làm quà.`
-      afternoon = `Tham quan thắng cảnh nổi bật ${h2}, chụp ảnh chia tay và hoàn tất thủ tục trả phòng tại ${hotelName}.`
-      evening = `Xe tiễn ra sân bay, đáp chuyến bay trở về, kết thúc kỳ nghỉ đáng nhớ cùng Mây An Nhiên.`
+      afternoon = `Tham quan thắng cảnh nổi bật ${h2}, chụp ảnh kỷ niệm và hoàn tất thủ tục trả phòng tại ${hotelName}.`
+      evening = `Kết thúc kỳ nghỉ dưỡng đáng nhớ tại ${hotelName} cùng Mây An Nhiên.`
     } else {
-      const extra = extraServices[i % extraServices.length]
       morning = `Thưởng thức bữa sáng tràn đầy năng lượng tại khu nghỉ dưỡng. Bắt đầu hành trình khám phá ${h1}.`
-      afternoon = extra
-        ? `Trải nghiệm hoạt động điểm nhấn: ${extra.name} — ${extra.description || 'khám phá trọn vẹn văn hoá địa phương'}.`
-        : `Tham quan ${h2}, trải nghiệm các hoạt động giải trí và tương tác văn hóa địa phương.`
-      evening = `Thưởng thức bữa tối ấm cúng tại nhà hàng view đẹp, tự do khám phá chợ đêm hoặc quán cafe phong cách.`
+      afternoon = `Tham quan ${h2}, trải nghiệm không gian nghỉ dưỡng và văn hóa địa phương.`
+      evening = `Thưởng thức bữa tối ấm cúng tại nhà hàng view đẹp, tự do khám phá phố đêm hoặc thư giãn tại ${hotelName}.`
     }
 
     list.push({
@@ -213,10 +210,8 @@ aiRouter.post('/travel-planner', async (req, res) => {
     const guests = parseGuests(prompt, req.body?.guests)
     const budget = parseBudget(prompt, req.body?.budget)
 
-    // 1. Đọc dữ liệu thực tế từ SQLite (Active catalogs)
+    // 1. Đọc dữ liệu thực tế từ SQLite (Active Hotel catalogs)
     const allHotels = listHotels()
-    const allFlights = listFlights()
-    const allExtras = listExtraServices()
     const destClean = destination.toLowerCase()
 
     // Khách sạn phù hợp với điểm đến (ưu tiên khớp địa lý chính xác)
@@ -241,58 +236,9 @@ aiRouter.post('/travel-planner', async (req, res) => {
       bedType: 'Giường đôi',
     }
 
-    // Chuyến bay phù hợp điểm đến (Khớp địa lý tuyệt đối với khách sạn)
-    const airportMap = {
-      'đà nẵng': ['đà nẵng', 'dad'],
-      'phú quốc': ['phú quốc', 'pqc'],
-      'nha trang': ['nha trang', 'cxr', 'cam ranh'],
-      'hà nội': ['hà nội', 'han'],
-      'hồ chí minh': ['tp.hcm', 'sgn', 'sài gòn', 'hồ chí minh'],
-      'tp. hồ chí minh': ['tp.hcm', 'sgn', 'sài gòn', 'hồ chí minh'],
-      'sài gòn': ['tp.hcm', 'sgn', 'sài gòn', 'hồ chí minh'],
-      'đà lạt': ['đà lạt', 'dli'],
-      'hạ long': ['hạ long', 'vân đồn', 'vdo', 'hải phòng'],
-      'sa pa': ['hà nội', 'han', 'lào cai'],
-      'quy nhơn': ['quy nhơn', 'uih'],
-    }
-    const keywords = airportMap[destClean] || [destClean]
-    let matchingFlights = allFlights.filter((f) => {
-      const toClean = f.to.toLowerCase()
-      return keywords.some((kw) => toClean.includes(kw))
-    })
-    if (!matchingFlights.length) {
-      matchingFlights = allFlights.filter((f) => f.to.toLowerCase().includes(destClean) || destClean.includes(f.to.toLowerCase()))
-    }
-    if (!matchingFlights.length) matchingFlights = allFlights
-    const selectedFlight = matchingFlights[0] || allFlights[0]
-
-    // Dịch vụ mở rộng (ưu tiên dịch vụ tại cùng thành phố)
-    let matchingExtras = allExtras.filter((e) => {
-      const city = e.metadata?.city?.toLowerCase() || ''
-      const loc = e.metadata?.location?.toLowerCase() || ''
-      return city.includes(destClean) || loc.includes(destClean) || destClean.includes(city)
-    })
-    if (!matchingExtras.length) matchingExtras = allExtras
-    const selectedExtras = matchingExtras.slice(0, 2)
-
-    // 2. SERVER-SIDE PRICE INTEGRITY (Bảo toàn giá 100% từ DB)
-    const flightCost = (selectedFlight?.price || 0) * guests
+    // 2. SERVER-SIDE PRICE INTEGRITY (Bảo toàn giá phòng 100% từ DB)
     const roomCost = (selectedRoom?.price || selectedHotel.price) * nights
-    let extrasCost = 0
-    const extraBreakdown = selectedExtras.map((e) => {
-      const lineTotal = e.price * guests
-      extrasCost += lineTotal
-      return {
-        id: e.id,
-        name: e.name,
-        category: e.category,
-        unitPrice: e.price,
-        count: guests,
-        total: lineTotal,
-      }
-    })
-
-    const totalRealCost = flightCost + roomCost + extrasCost
+    const totalRealCost = roomCost
     const diff = budget > 0 ? budget - totalRealCost : 0
     const budgetStatus = budget > 0 ? (diff >= 0 ? 'within_budget' : 'exceeded_budget') : 'not_set'
 
@@ -304,10 +250,10 @@ aiRouter.post('/travel-planner', async (req, res) => {
       days,
       hotelName: selectedHotel.name,
       highlights,
-      extraServices: selectedExtras,
+      extraServices: [],
     })
 
-    const summary = `Kế hoạch du lịch thông minh tại ${destination} dành cho ${guests} khách trong ${days} ngày ${nights} đêm. Lịch trình kết hợp chuyến bay ${selectedFlight.airline}, nghỉ dưỡng tại ${selectedHotel.name} (${selectedRoom.name}) cùng các dịch vụ trải nghiệm đặc sắc, đảm bảo tối ưu chi phí và chuẩn xác 100% theo dữ liệu thực tế.`
+    const summary = `Kế hoạch nghỉ dưỡng thông minh tại ${destination} dành cho ${guests} khách trong ${days} ngày ${nights} đêm tại ${selectedHotel.name} (${selectedRoom.name}), đảm bảo tối ưu chi phí lưu trú và chuẩn xác 100% theo giá niêm yết.`
 
     return res.json({
       ok: true,
@@ -321,17 +267,6 @@ aiRouter.post('/travel-planner', async (req, res) => {
         totalCost: totalRealCost,
         budgetStatus,
         budgetDifference: Math.abs(diff),
-        selectedFlight: {
-          id: selectedFlight.id,
-          airline: selectedFlight.airline,
-          from: selectedFlight.from,
-          to: selectedFlight.to,
-          depart: selectedFlight.depart,
-          arrive: selectedFlight.arrive,
-          duration: selectedFlight.duration,
-          price: selectedFlight.price,
-          logo: selectedFlight.logo,
-        },
         selectedHotel: {
           id: selectedHotel.id,
           name: selectedHotel.name,
@@ -347,25 +282,14 @@ aiRouter.post('/travel-planner', async (req, res) => {
           price: selectedRoom.price,
           bedType: selectedRoom.bedType,
         },
-        selectedExtraServices: selectedExtras.map((e) => ({
-          id: e.id,
-          category: e.category,
-          name: e.name,
-          price: e.price,
-          description: e.description,
-        })),
         costBreakdown: {
-          flight: { unitPrice: selectedFlight.price, count: guests, total: flightCost },
           room: { unitPrice: selectedRoom.price, count: nights, total: roomCost },
-          extraServices: extraBreakdown,
           total: totalRealCost,
         },
         pricing: {
           totalRealCost,
           breakdown: {
-            flight: flightCost,
             room: roomCost,
-            extras: extraBreakdown,
           },
         },
         webData: DESTINATION_WEB_DATA[destination] || DESTINATION_WEB_DATA['Đà Nẵng'],

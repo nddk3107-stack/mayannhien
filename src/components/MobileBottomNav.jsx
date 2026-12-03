@@ -112,8 +112,8 @@ export default function MobileBottomNav({
     }
   }
 
-  const isHomeActive = !notifOpen && ['home', 'hotel', 'flight', 'combo', 'rooms', 'activity', 'car', 'bus', 'train', 'insurance'].includes(page)
-  const isBookingsActive = !notifOpen && ['bookings', 'checkout', 'checkout-hotel'].includes(page)
+  const isHomeActive = !notifOpen && ['home', 'hotel', 'rooms'].includes(page)
+  const isBookingsActive = !notifOpen && ['bookings', 'checkout-hotel'].includes(page)
   const isAiActive = !notifOpen && page === 'ai-planner'
   const isProfileActive = !notifOpen && page === 'profile'
 
@@ -166,7 +166,7 @@ export default function MobileBottomNav({
                 <div className="mobile-notif-guest">
                   <Lock size={32} strokeWidth={1.8} />
                   <h4>Đăng nhập để nhận thông báo</h4>
-                  <p>Theo dõi trạng thái vé máy bay, xác nhận phòng khách sạn và ưu đãi độc quyền theo thời gian thực.</p>
+                  <p>Theo dõi trạng thái xác nhận phòng khách sạn và ưu đãi độc quyền theo thời gian thực.</p>
                   <button
                     type="button"
                     className="mobile-notif-login-btn"

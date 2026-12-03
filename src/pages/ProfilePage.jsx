@@ -575,7 +575,7 @@ export default function ProfilePage({ session, onUpdateSession, onRequireLogin, 
             </div>
 
             <p style={{ margin: '0 0 12px', fontSize: '14px', opacity: 0.9 }}>
-              Tích lũy tự động <b>1%</b> giá trị cho mọi đơn phòng khách sạn, vé máy bay & combo du lịch khi hoàn tất thanh toán.
+              Tích lũy tự động <b>1%</b> giá trị cho mọi đơn đặt phòng khách sạn & resort khi hoàn tất thanh toán.
             </p>
 
             {/* THANH TIẾN TRÌNH LÊN HẠNG */}
@@ -602,7 +602,7 @@ export default function ProfilePage({ session, onUpdateSession, onRequireLogin, 
               <span>✓ Hỗ trợ CSKH 24/7</span>
               <span>✓ Đổi điểm thanh toán trực tiếp</span>
               {currentTierKey !== 'member' && <span>✓ Giảm thêm 3-5% phòng khách sạn chọn lọc</span>}
-              {currentTierKey === 'diamond' && <span>✓ Quyền sử dụng phòng chờ thương gia sân bay</span>}
+              {currentTierKey === 'diamond' && <span>✓ Ưu tiên nhận phòng sớm & trả phòng muộn</span>}
             </div>
           </div>
 

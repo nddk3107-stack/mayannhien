@@ -12,7 +12,7 @@ import {
   AlertCircle,
   CheckCircle2,
 } from 'lucide-react'
-import { BANKS } from '../data/extraServices.js'
+import { BANKS } from '../data/constants.js'
 import { apiFetch } from '../services/api.js'
 import { formatCurrency } from '../data/constants.js'
 

@@ -47,15 +47,15 @@ export default function BookingsPage({ bookings, onCancel, onExplore, notify, on
     <section className="page container bookings-page">
       <PageHero
         icon={<ReceiptText size={28} strokeWidth={1.8} />}
-        title="Đặt chỗ của tôi"
-        text="Theo dõi các đơn vé máy bay, khách sạn và combo đã đặt trên Mây An Nhiên."
+        title="Đặt phòng của tôi"
+        text="Theo dõi các đơn đặt phòng khách sạn & resort trên Mây An Nhiên."
       />
       {bookings.length === 0 ? (
         <div className="empty-bookings">
           <span><Cloud size={36} strokeWidth={1.8} /></span>
-          <h2>Bạn chưa có đặt chỗ nào</h2>
-          <p>Hãy chọn vé máy bay, khách sạn hoặc combo để bắt đầu chuyến đi an nhiên.</p>
-          <button onClick={onExplore}>Khám phá dịch vụ</button>
+          <h2>Bạn chưa có đơn đặt phòng nào</h2>
+          <p>Hãy chọn khách sạn & phòng nghỉ yêu thích để bắt đầu kỳ nghỉ an nhiên.</p>
+          <button onClick={() => onExplore?.()}>Khám phá khách sạn</button>
         </div>
       ) : (
         <div className="booking-list">

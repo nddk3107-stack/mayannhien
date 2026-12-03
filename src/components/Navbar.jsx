@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   Cloud,
-  Plane,
+  Building2,
   Globe,
   ChevronDown,
   BadgePercent,
@@ -30,13 +30,6 @@ import { useRealtime } from '../realtime/RealtimeContext.jsx'
 
 const SERVICE_NAV_LINKS = [
   { id: 'hotel', label: 'Khách sạn' },
-  { id: 'flight', label: 'Vé máy bay' },
-  { id: 'combo', label: 'Combo tiết kiệm' },
-  { id: 'bus', label: 'Vé xe khách' },
-  { id: 'train', label: 'Tàu hỏa' },
-  { id: 'car', label: 'Đưa đón sân bay' },
-  { id: 'activity', label: 'Hoạt động & Vui chơi' },
-  { id: 'insurance', label: 'Bảo hiểm du lịch' },
   { id: 'ai-planner', label: 'Trợ lý lập lịch trình', isAi: true },
 ]
 
@@ -350,7 +343,7 @@ export function Navbar({
             </span>
             <span className="brand-text">Mây An Nhiên</span>
             <span className="brand-bird" aria-hidden="true">
-              <Plane size={18} strokeWidth={1.8} />
+              <Building2 size={18} strokeWidth={1.8} />
             </span>
           </button>
 
@@ -406,7 +399,7 @@ export function Navbar({
               type="button"
               className="mobile-quick-search-btn"
               onClick={handleMobileQuickSearch}
-              title="Tìm kiếm nhanh chuyến bay & khách sạn"
+              title="Tìm kiếm nhanh khách sạn"
               aria-label="Tìm kiếm nhanh"
             >
               <Search size={17} strokeWidth={2.1} aria-hidden="true" />

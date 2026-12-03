@@ -1,7 +1,7 @@
 // src/components/Footer.jsx — Chân trang hệ thống du lịch trực tuyến Mây An Nhiên
 import {
   Cloud,
-  Plane,
+  Building2,
   Handshake,
   Share2,
   Globe,
@@ -42,16 +42,9 @@ const SOCIAL_LINKS = [
 ]
 
 const PRODUCT_NAV_ITEMS = [
-  { id: 'hotel', label: 'Khách sạn' },
-  { id: 'flight', label: 'Vé máy bay' },
-  { id: 'bus', label: 'Vé xe khách' },
-  { id: 'car', label: 'Đưa đón sân bay' },
-  { id: 'train', label: 'Tàu hỏa' },
-  { id: 'combo', label: 'Combo tiết kiệm' },
-  { id: 'activity', label: 'Hoạt động & Vui chơi' },
-  { id: 'insurance', label: 'Bảo hiểm du lịch' },
+  { id: 'hotel', label: 'Khách sạn & Resort' },
   { id: 'ai-planner', label: 'Trợ lý AI lập lịch trình' },
-  { id: 'bookings', label: 'Đặt chỗ của tôi' },
+  { id: 'bookings', label: 'Đặt phòng của tôi' },
 ]
 
 const ABOUT_ITEMS = [
@@ -69,7 +62,7 @@ const OTHER_ITEMS = [
   'Chính Sách Quyền Riêng',
   'Điều khoản & Điều kiện',
   'Đăng ký nơi nghỉ của bạn',
-  'Đăng ký doanh nghiệp hoạt động du lịch của bạn',
+  'Hợp tác đối tác khách sạn',
   'Khu vực báo chí',
   'Quy chế hoạt động',
   'Vulnerability Disclosure Program',
@@ -87,14 +80,14 @@ export function Footer({ onNavigate }) {
             </span>
             <span className="tvlk-footer-logo-text">Mây An Nhiên</span>
             <span className="brand-mark tvlk-footer-logo-bird">
-              <Plane size={18} strokeWidth={1.8} />
+              <Building2 size={18} strokeWidth={1.8} />
             </span>
           </div>
 
           <div className="tvlk-cert-badges">
             <div className="tvlk-cert-badge">
-              <strong>IATA</strong>
-              <small>Accredited Agent</small>
+              <strong>HOSPITALITY</strong>
+              <small>Verified Stay</small>
             </div>
             <div className="tvlk-cert-badge">
               <strong>BSI</strong>
@@ -255,7 +248,7 @@ export function Footer({ onNavigate }) {
       </div>
 
       <div className="footer-bottom tvlk-footer-bottom container">
-        <span>© 2026 Mây An Nhiên. Nền tảng đặt dịch vụ du lịch trực tuyến Việt Nam.</span>
+        <span>© 2026 Mây An Nhiên. Nền tảng đặt phòng khách sạn & nghỉ dưỡng trực tuyến Việt Nam.</span>
         <span>Giá đã bao gồm thuế và phí · Thanh toán bảo mật ISO/IEC 27001</span>
       </div>
     </footer>

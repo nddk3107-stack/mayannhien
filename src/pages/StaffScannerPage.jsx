@@ -242,7 +242,7 @@ export function StaffScannerPage({ session, onNavigate }) {
             <QrCode size={26} strokeWidth={1.8} /> Cổng Check-in & Quét Mã QR Lễ Tân
           </h1>
           <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.95rem' }}>
-            Xác thực vé điện tử E-Ticket HMAC SHA-256 theo thời gian thực và cập nhật trạng thái nhận phòng / lên máy bay.
+            Xác thực phiếu nhận phòng E-Ticket HMAC SHA-256 theo thời gian thực và cập nhật trạng thái nhận phòng khách sạn.
           </p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>

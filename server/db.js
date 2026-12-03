@@ -860,23 +860,11 @@ export function seedCatalogIfEmpty() {
         st.run(h.id, h.name, h.location, h.rating, h.stars, h.price, h.hasPromo ? 1 : 0, h.image,
           JSON.stringify(h.perks), h.description)
     }
-    if (countRows('flights') === 0) {
-      const st = db.prepare(`INSERT INTO flights (id, airline, logo, origin, dest, depart, arrive, duration, price, tag, has_promo)
-                             VALUES (?,?,?,?,?,?,?,?,?,?,?)`)
-      for (const f of DEFAULT_FLIGHTS)
-        st.run(f.id, f.airline, f.logo, f.from, f.to, f.depart, f.arrive, f.duration, f.price, f.tag, f.hasPromo ? 1 : 0)
-    }
     if (countRows('promotions') === 0) {
       const st = db.prepare(`INSERT INTO promotions (id, code, title, description, applies_to, rate, color, usage_limit)
                              VALUES (?,?,?,?,?,?,?,?)`)
       for (const p of DEFAULT_PROMOTIONS)
         st.run(p.id, p.code, p.code, p.description, p.appliesTo.join(','), p.rate, p.color, p.usageLimit)
-    }
-    if (countRows('combos') === 0) {
-      const st = db.prepare(`INSERT INTO combos (id, name, hotel_id, flight_id, saving, price_override, description, image)
-                             VALUES (?,?,?,?,?,?,?,?)`)
-      for (const c of DEFAULT_COMBOS)
-        st.run(c.id, c.name, c.hotelId, c.flightId, c.saving, c.priceOverride, c.description, c.image)
     }
     db.prepare("INSERT OR REPLACE INTO seed_meta (key, value) VALUES ('catalog', ?)").run(new Date().toISOString())
     db.exec('COMMIT')
@@ -1525,8 +1513,6 @@ export function seedStaffUser() {
 }
 
 try {
-  seedFlightSeats()
-  seedExtraServices()
   seedReviews()
   seedStaffUser()
 } catch {

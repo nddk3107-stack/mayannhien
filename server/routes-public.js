@@ -8,8 +8,7 @@ import QRCode from 'qrcode'
 import PDFDocument from 'pdfkit'
 import {
   db, createUser, findUserByEmail, findUserById, hashPassword, verifyPassword, createSession, deleteSession,
-  publicUser, listCombos, listFlights, listHotels, listPromotions, listRooms, SESSION_TTL_MS,
-  listFlightSeats, lockFlightSeat, releaseFlightSeat, listExtraServices, getExtraService,
+  publicUser, listHotels, listPromotions, listRooms, SESSION_TTL_MS,
   listHotelReviews, getHotelReviewStats, createHotelReview,
   createPasswordReset, verifyPasswordReset, consumePasswordReset,
   listUserNotifications, countUnreadNotifications, markNotificationAsRead, markAllNotificationsAsRead, writeAuditLog,
@@ -60,44 +59,7 @@ const avatarUpload = multer({
 
 
 const SERVICE_NAMES = {
-  flight: 'Vé máy bay',
   hotel: 'Khách sạn',
-  combo: 'Combo du lịch',
-  activity: 'Vui chơi & Trải nghiệm',
-  car: 'Đưa đón sân bay',
-  bus: 'Xe khách',
-  train: 'Tàu hỏa',
-  insurance: 'Bảo hiểm du lịch',
-}
-
-// Danh mục dịch vụ mở rộng (Vui chơi, Đưa đón sân bay, Xe khách, Tàu hỏa, Bảo hiểm)
-// Server giữ giá gốc để tự tính tiền, không tin giá client gửi lên.
-const EXTRA_SERVICE_ITEMS = {
-  // Vui chơi & trải nghiệm
-  'act-bana': { serviceType: 'activity', title: 'Vé Sun World Bà Nà Hills + Cáp treo', price: 900000 },
-  'act-vinwonders': { serviceType: 'activity', title: 'Vé VinWonders Phú Quốc Trọn Gói', price: 950000 },
-  'act-fansipan': { serviceType: 'activity', title: 'Cáp treo Sun World Fansipan Legend', price: 800000 },
-  'act-hoian': { serviceType: 'activity', title: 'Show Ký Ức Hội An + Công viên Ấn Tượng', price: 600000 },
-  'act-coral': { serviceType: 'activity', title: 'Tour Cano 4 Đảo & Lặn Ngắm San Hô Phú Quốc', price: 750000 },
-  // Đưa đón sân bay
-  'car-sedan4': { serviceType: 'car', title: 'Xe riêng Sedan 4 chỗ (Đưa đón sân bay)', price: 290000 },
-  'car-suv7': { serviceType: 'car', title: 'Xe riêng SUV 7 chỗ (Đưa đón sân bay)', price: 390000 },
-  'car-limo9': { serviceType: 'car', title: 'Limousine VIP 9 chỗ (Đưa đón sân bay)', price: 690000 },
-  'car-van16': { serviceType: 'car', title: 'Xe du lịch 16 chỗ (Đưa đón sân bay)', price: 850000 },
-  // Xe khách
-  'bus-futa-dl': { serviceType: 'bus', title: 'Phương Trang FUTA · TP.HCM - Đà Lạt (Giường nằm)', price: 290000 },
-  'bus-limo-sp': { serviceType: 'bus', title: 'Inter Bus Lines · Hà Nội - Sa Pa (Cabin VIP)', price: 420000 },
-  'bus-tb-nt': { serviceType: 'bus', title: 'Thành Bưởi · TP.HCM - Nha Trang (Limousine)', price: 350000 },
-  'bus-hv-hue': { serviceType: 'bus', title: 'Hải Vân Express · Đà Nẵng - Huế (Ghế VIP)', price: 180000 },
-  // Tàu hỏa
-  'train-se2': { serviceType: 'train', title: 'Tàu SE2 · Ga Sài Gòn - Ga Đà Nẵng (Ngồi mềm ĐH)', price: 720000 },
-  'train-se4': { serviceType: 'train', title: 'Tàu SE4 · Ga Sài Gòn - Ga Đà Nẵng (Giường nằm VIP K4)', price: 1180000 },
-  'train-sp3': { serviceType: 'train', title: 'Tàu SP3 · Ga Hà Nội - Ga Lào Cai (Giường nằm K4)', price: 560000 },
-  'train-se8': { serviceType: 'train', title: 'Tàu SE8 · Ga Hà Nội - Ga Huế (Giường nằm K6)', price: 690000 },
-  // Bảo hiểm du lịch
-  'ins-basic': { serviceType: 'insurance', title: 'Bảo hiểm Du lịch Gói Cơ Bản (Mây An Nhiên Care)', price: 89000 },
-  'ins-standard': { serviceType: 'insurance', title: 'Bảo hiểm Du lịch Gói Tiêu Chuẩn (Phổ biến)', price: 169000 },
-  'ins-vip': { serviceType: 'insurance', title: 'Bảo hiểm Du lịch Gói Toàn Diện VIP', price: 299000 },
 }
 const txt = (v, max, min = 1) => {
   const s = typeof v === 'string' ? v.trim() : ''
@@ -622,13 +584,7 @@ function priceBooking({ serviceType, itemId, passengers, promoCode, room, dates,
   let base = 0
   let extra = {}
 
-  if (serviceType === 'flight') {
-    const flight = db.prepare('SELECT * FROM flights WHERE id = ? AND is_active = 1').get(itemId)
-    if (!flight) return { error: 'Chuyến bay không tồn tại hoặc đã ngừng bán.' }
-    title = `${flight.airline} ${flight.origin} - ${flight.dest}`
-    unitPrice = flight.price
-    base = flight.price * passengers // vé máy bay: giá × số khách
-  } else if (serviceType === 'hotel') {
+  if (serviceType === 'hotel') {
     const hotel = db.prepare('SELECT * FROM hotels WHERE id = ? AND is_active = 1').get(itemId)
     if (!hotel) return { error: 'Khách sạn không tồn tại hoặc đã ngừng bán.' }
     if (room?.roomId) {
@@ -647,7 +603,6 @@ function priceBooking({ serviceType, itemId, passengers, promoCode, room, dates,
       const roomsCount = Number(room.roomsCount)
       const adults = Number(room.adults)
       const children = Number(room.children)
-      // Ghi nhận sai phạm từ client -> LỖI rõ ràng, không âm thầm sửa số.
       if (!Number.isInteger(roomsCount) || roomsCount < 1 || roomsCount > 5) return { error: 'Số phòng phải từ 1 đến 5.' }
       if (!Number.isInteger(adults) || adults < 1 || adults > 9) return { error: 'Số người lớn phải từ 1 đến 9.' }
       if (!Number.isInteger(children) || children < 0 || children > 9) return { error: 'Số trẻ em phải từ 0 đến 9.' }
@@ -661,37 +616,12 @@ function priceBooking({ serviceType, itemId, passengers, promoCode, room, dates,
       base = roomRow.price * nights * roomsCount
       extra = { room: { roomId: roomRow.id, roomName: roomRow.name, nights, roomsCount, adults, children } }
     } else {
-      // Đơn khách sạn cũ (không chọn phòng): giữ nguyên hành vi tính tiền trước đây.
       title = hotel.name
       unitPrice = hotel.price
       base = hotel.price
     }
-  } else if (serviceType === 'combo') {
-    const row = db.prepare('SELECT * FROM combos WHERE id = ? AND is_active = 1').get(itemId)
-    if (!row) return { error: 'Combo không tồn tại hoặc đã ngừng bán.' }
-    const hotel = db.prepare('SELECT * FROM hotels WHERE id = ? AND is_active = 1').get(row.hotel_id)
-    const flight = db.prepare('SELECT * FROM flights WHERE id = ? AND is_active = 1').get(row.flight_id)
-    if (!hotel || !flight) return { error: 'Combo đã ngừng bán do thiếu khách sạn hoặc chuyến bay liên kết.' }
-    title = row.name
-    unitPrice = row.price_override != null ? row.price_override : hotel.price + flight.price - row.saving
-    base = unitPrice
-  } else if (['activity', 'car', 'bus', 'train', 'insurance', 'tour', 'airport_transfer'].includes(serviceType)) {
-    const dbItem = getExtraService(itemId)
-    if (dbItem && dbItem.is_active) {
-      title = dbItem.name
-      unitPrice = dbItem.price
-      base = (serviceType === 'car' || serviceType === 'airport_transfer') ? dbItem.price : dbItem.price * passengers
-    } else {
-      const extraItem = EXTRA_SERVICE_ITEMS[itemId]
-      if (!extraItem) {
-        return { error: 'Dịch vụ không tồn tại hoặc đã ngừng bán.' }
-      }
-      title = extraItem.title
-      unitPrice = extraItem.price
-      base = serviceType === 'car' ? extraItem.price : extraItem.price * passengers
-    }
   } else {
-    return { error: 'Loại dịch vụ không hợp lệ.' }
+    return { error: 'Hệ thống chỉ hỗ trợ dịch vụ Khách sạn (hotel).' }
   }
 
   // Mã giảm giá: backend tự kiểm tra tồn tại/hết hạn/giới hạn/loại dịch vụ/giá trị tối thiểu.
@@ -776,7 +706,6 @@ publicRouter.post('/bookings', requireAuth, rateLimitMiddleware('booking', { win
 
   const code = generateBookingCode()
   const nowIso = new Date().toISOString()
-  const seatCode = (serviceType === 'flight' && typeof req.body?.seatCode === 'string') ? req.body.seatCode.trim().toUpperCase() : null
   const isWallet = paymentMethod.toLowerCase().includes('ví') || paymentMethod.toLowerCase().includes('balance') || paymentMethod.includes('Số dư')
   const isSepay = paymentMethod.toLowerCase().includes('sepay') || paymentMethod.toLowerCase().includes('vietqr')
 
@@ -797,8 +726,8 @@ publicRouter.post('/bookings', requireAuth, rateLimitMiddleware('booking', { win
   // BEGIN IMMEDIATE lấy khóa viết ngay -> hai request đồng thời seri hoá tại
   // SQLite; kiểm tra trùng lặp + INSERT diễn ra nguyên tử (không có "check rồi
   // insert" tách ra bên ngoài). SQLITE_BUSY -> thử lại, không bao giờ trả 500.
-  const INSERT_COLS = 'code, user_id, service_type, item_id, title, status, payment_method, payment_status, traveler_name, traveler_phone, traveler_email, email, passengers, promo_code, unit_price, discount, total, destination, trip_type, depart_date, return_date, idempotency_key, client_id, created_at, updated_at, room_id, room_name, nights, rooms_count, adults, children, seat_code'
-  const INSERT_VALUES = '(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+  const INSERT_COLS = 'code, user_id, service_type, item_id, title, status, payment_method, payment_status, traveler_name, traveler_phone, traveler_email, email, passengers, promo_code, unit_price, discount, total, destination, trip_type, depart_date, return_date, idempotency_key, client_id, created_at, updated_at, room_id, room_name, nights, rooms_count, adults, children'
+  const INSERT_VALUES = '(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
 
   let created = null
   let _lastErr = null
@@ -818,18 +747,6 @@ publicRouter.post('/bookings', requireAuth, rateLimitMiddleware('booking', { win
         }
       }
 
-      // Khóa ghế máy bay chống đặt trùng (Overbooking Prevention)
-      if (serviceType === 'flight' && seatCode) {
-        const seatCheck = lockFlightSeat(itemId, seatCode, null)
-        if (!seatCheck.ok) {
-          db.exec('ROLLBACK')
-          return res.status(409).json({
-            error: seatCheck.error || `Ghế ${seatCode} đã có người đặt. Vui lòng chọn ghế khác.`,
-            code: 'SEAT_UNAVAILABLE',
-          })
-        }
-      }
-
       db.prepare(`INSERT INTO bookings (${INSERT_COLS}) VALUES ${INSERT_VALUES}`)
         .run(code, userId, serviceType, itemId, priced.title,
           isSepay ? 'Chờ thanh toán' : 'Đã xác nhận',
@@ -839,8 +756,7 @@ publicRouter.post('/bookings', requireAuth, rateLimitMiddleware('booking', { win
           priced.unitPrice, priced.discount, priced.total, destination, tripType, depart, ret,
           idempotencyKey, clientId, nowIso, nowIso,
           priced.room?.roomId || null, priced.room?.roomName || '', priced.room?.nights || 0,
-          priced.room?.roomsCount || 0, priced.room?.adults || 0, priced.room?.children || 0,
-          seatCode)
+          priced.room?.roomsCount || 0, priced.room?.adults || 0, priced.room?.children || 0)
       if (priced.promoUsed) {
         // Trừ lượt dùng trong CÙNG transaction với điều kiện giới hạn — nhiều người
         // dùng đồng thời không bao giờ vượt quá usage_limit.
@@ -851,11 +767,6 @@ publicRouter.post('/bookings', requireAuth, rateLimitMiddleware('booking', { win
       }
       db.exec('COMMIT')
       created = db.prepare('SELECT * FROM bookings WHERE code = ?').get(code)
-      if (seatCode && created?.id) {
-        try {
-          db.prepare('UPDATE flight_seats SET booking_id = ? WHERE flight_id = ? AND seat_code = ?').run(created.id, itemId, seatCode)
-        } catch { /* bỏ qua lỗi gán booking_id phụ */ }
-      }
       break
     } catch (err) {
       _lastErr = err
@@ -948,9 +859,6 @@ publicRouter.patch('/bookings/:code/cancel', requireAuth, async (req, res) => {
     const nextPaymentOnCancel = row.payment_status === 'paid' ? 'refund_pending' : row.payment_status
     db.prepare(`UPDATE bookings SET status = 'Đã hủy', payment_status = ?, cancel_reason = 'Khách hàng tự hủy đơn',
                 updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`).run(nextPaymentOnCancel, row.id)
-    if (row.seat_code) {
-      try { releaseFlightSeat(row.item_id, row.seat_code) } catch { /* bỏ qua lỗi giải phóng ghế phụ */ }
-    }
     db.exec('COMMIT')
     updated = db.prepare('SELECT * FROM bookings WHERE id = ?').get(row.id)
   } catch (err) {
@@ -1229,15 +1137,12 @@ publicRouter.post('/bookings/import', requireAuth, (req, res) => {
 })
 
 /* ---------------------------------------------------------- catalog API */
-// Catalog lấy từ database — admin sửa là người dùng thấy ngay.
+// Catalog lấy từ database — bản chuyên Khách sạn (chỉ trả hotels, promos, rooms).
 publicRouter.get('/catalog', (req, res) => {
   res.json({
-    flights: listFlights(),
     hotels: listHotels(),
     promos: listPromotions(),
-    combos: listCombos(),
     rooms: listRooms(),
-    extraServices: listExtraServices(),
     source: 'database',
   })
 })
@@ -1286,36 +1191,22 @@ publicRouter.get('/health', (req, res) => {
 publicRouter.get('/travel', (req, res) => {
   res.json({
     hero: {
-      title: 'Du lịch dễ dàng, chi phí tối ưu.',
-      subtitle: 'Tìm kiếm khách sạn, vé máy bay, tour và trải nghiệm đáng nhớ cho mọi hành trình của bạn.',
-      tabs: ['Khách sạn', 'Máy bay', 'Tour', 'Xe'],
+      title: 'Nghỉ dưỡng dễ dàng, chi phí tối ưu.',
+      subtitle: 'Tìm kiếm khách sạn, resort và khu nghỉ dưỡng đáng nhớ cho mọi kỳ nghỉ của bạn.',
+      tabs: ['Khách sạn'],
     },
     promo: [
-      { icon: '🏨', title: 'Khách sạn', text: 'Deal up to 50%' },
-      { icon: '✈️', title: 'Máy bay', text: 'Giá tốt mọi ngày' },
-      { icon: '🚐', title: 'Xe đưa đón', text: 'Dịch vụ tiện lợi' },
-      { icon: '🎫', title: 'Tour', text: 'Combo tiết kiệm' },
+      { icon: '🏨', title: 'Khách sạn', text: 'Ưu đãi tới 50%' },
     ],
     deals: [
       { name: 'The Sail Hotel', location: 'Đà Nẵng', rating: 4.9, discount: 35, price: 1490000, oldPrice: 2290000, desc: 'View biển, bữa sáng miễn phí, spa và hồ bơi.', gradient: 'linear-gradient(135deg, #a5f3fc, #60a5fa)' },
       { name: 'Hanoi City Stay', location: 'Hà Nội', rating: 4.8, discount: 28, price: 1190000, oldPrice: 1650000, desc: 'Phù hợp cho công tác hoặc nghỉ dưỡng ngắn ngày.', gradient: 'linear-gradient(135deg, #f9a8d4, #c084fc)' },
       { name: 'Nha Trang Escape', location: 'Khánh Hòa', rating: 4.7, discount: 42, price: 1990000, oldPrice: 3440000, desc: 'Vị trí đẹp, buổi tối lãng mạn và bể bơi ngoài trời.', gradient: 'linear-gradient(135deg, #86efac, #34d399)' },
     ],
-    destinations: [
-      { name: 'Phú Quốc', country: 'Việt Nam', airfare: 'Từ 1.290.000đ', gradient: 'linear-gradient(135deg, rgba(14,116,144,0.5), rgba(37,99,235,0.9))' },
-      { name: 'Tokyo', country: 'Nhật Bản', airfare: 'Từ 8.490.000đ', gradient: 'linear-gradient(135deg, rgba(14,165,233,0.5), rgba(59,130,246,0.9))' },
-      { name: 'Seoul', country: 'Hàn Quốc', airfare: 'Từ 7.990.000đ', gradient: 'linear-gradient(135deg, rgba(196,181,253,0.5), rgba(168,85,247,0.9))' },
-      { name: 'Paris', country: 'Pháp', airfare: 'Từ 17.900.000đ', gradient: 'linear-gradient(135deg, rgba(251,146,60,0.5), rgba(239,68,68,0.9))' },
-    ],
-    experiences: [
-      { category: 'Gợi ý', title: 'Đón sunrise trên núi', text: 'Đặt ngay để trải nghiệm khung cảnh tuyệt đẹp và trải nghiệm hướng dẫn viên.', gradient: 'linear-gradient(135deg, #dbeafe, #93c5fd)' },
-      { category: 'Vui chơi', title: 'Tour biển và lặn', text: 'Điểm đến lý tưởng cho các cặp đôi và gia đình muốn khám phá.', gradient: 'linear-gradient(135deg, #cffafe, #67e8f9)' },
-      { category: 'Ẩm thực', title: 'Food tour đường phố', text: 'Thưởng thức món ngon địa phương cùng trải nghiệm văn hóa.', gradient: 'linear-gradient(135deg, #fef3c7, #fbbf24)' },
-    ],
     benefits: [
-      { icon: '💳', title: 'Thanh toán an toàn', text: 'Đảm bảo giao dịch rõ ràng, tiện lợi và bảo mật cho mọi lần đặt.' },
+      { icon: '💳', title: 'Thanh toán an toàn', text: 'Đảm bảo giao dịch rõ ràng, tiện lợi và bảo mật cho mọi lần đặt phòng.' },
       { icon: '🛎️', title: 'Hỗ trợ 24/7', text: 'Nhân viên hỗ trợ bạn mọi lúc để giải đáp và xử lý mọi nhu cầu.' },
-      { icon: '🎁', title: 'Quà tặng & ưu đãi', text: 'Nhiều mã giảm giá và ưu đãi độc quyền dành cho khách hàng thân thiết.' },
+      { icon: '🎁', title: 'Quà tặng & ưu đãi', text: 'Nhiều mã giảm giá và ưu đãi độc quyền dành cho khách hàng đặt phòng.' },
     ],
   })
 })
@@ -1355,26 +1246,7 @@ publicRouter.get('/rooms/available', (req, res) => {
   })
 })
 
-/* ------------------------------------------- Seats, Extra Services, Reviews */
-// GET /api/flights/:id/seats — Lấy sơ đồ ghế thật từ DB
-publicRouter.get('/flights/:id/seats', (req, res) => {
-  const flightId = String(req.params.id || '').trim()
-  const seats = listFlightSeats(flightId)
-  res.json({ ok: true, flightId, seats })
-})
-
-// GET /api/extra-services — Lấy danh mục dịch vụ mở rộng từ DB
-publicRouter.get('/extra-services', (req, res) => {
-  const category = req.query.category ? String(req.query.category).trim() : null
-  const items = listExtraServices(category)
-  res.json({
-    ok: true,
-    items: items.map((it) => ({
-      ...it,
-      metadata: typeof it.metadata_json === 'string' ? JSON.parse(it.metadata_json || '{}') : (it.metadata_json || {}),
-    })),
-  })
-})
+/* ------------------------------------------------------- Hotel Reviews API */
 
 // GET /api/hotels/:id/reviews — Lấy đánh giá khách sạn từ DB
 publicRouter.get('/hotels/:id/reviews', (req, res) => {

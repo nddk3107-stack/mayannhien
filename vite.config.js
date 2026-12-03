@@ -20,9 +20,9 @@ export default defineConfig({
       injectRegister: 'auto',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'icons/pwa-192x192.png', 'icons/pwa-512x512.png', 'pwa-192x192.png', 'pwa-512x512.png'],
       manifest: {
-        name: 'Mây An Nhiên — Du lịch & Đặt chỗ',
+        name: 'Mây An Nhiên — Khách sạn & Nghỉ dưỡng',
         short_name: 'Mây An Nhiên',
-        description: 'Nền tảng đặt vé máy bay, khách sạn, combo du lịch và lập lịch trình AI trực tuyến.',
+        description: 'Nền tảng đặt phòng khách sạn, resort và lập lịch trình nghỉ dưỡng AI trực tuyến.',
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',

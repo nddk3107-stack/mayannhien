@@ -6,7 +6,6 @@ import {
   Headset,
   Gift,
   AlertTriangle,
-  Plane,
   Building2,
   Ticket,
   Info,
@@ -15,7 +14,6 @@ import {
   Sun,
   Sparkles,
   ChevronRight,
-  Crown,
   MapPin,
   Star,
   Newspaper,
@@ -30,7 +28,7 @@ import { API_BASE } from '../services/api.js'
 import { CatalogCtx } from '../data/CatalogContext.js'
 import { collections, destinations, formatCurrency, services } from '../data/constants.js'
 import { SearchCard } from '../components/SearchCard.jsx'
-import { FlightCard, HotelCard, SkeletonList } from '../components/SharedUI.jsx'
+import { HotelCard, SkeletonList } from '../components/SharedUI.jsx'
 
 export function ServiceDock({ service, setService, setPage }) {
   return (
@@ -148,25 +146,25 @@ export function TrustSection({ onOpenSecurity, onOpenSupport, onOpenPromos }) {
    ===================================================================== */
 const COUPON_PRESETS = [
   {
-    Icon: Plane,
+    Icon: Building2,
     badgeBg: 'linear-gradient(135deg, #38bdf8, #0284c7)',
-    headline: 'Giảm đến 75,000 cho lần đặt vé máy bay đầu tiên',
-    subtext: 'Áp dụng cho khách hàng đặt chỗ trên hệ thống Mây An Nhiên',
-    defaultCode: 'MAYANMOI',
+    headline: 'Giảm 12% cho kỳ nghỉ cuối tuần tại khách sạn & resort',
+    subtext: 'Áp dụng cho khách hàng đặt phòng trên hệ thống Mây An Nhiên',
+    defaultCode: 'SALECUOITUAN',
   },
   {
     Icon: Building2,
     badgeBg: 'linear-gradient(135deg, #0284c7, #0369a1)',
-    headline: 'Giảm giá tới 250.000 cho lần đặt phòng khách sạn đầu tiên',
-    subtext: 'Áp dụng cho khách hàng đặt chỗ trên hệ thống Mây An Nhiên',
+    headline: 'Giảm giá tới 250.000₫ cho lần đặt phòng khách sạn đầu tiên',
+    subtext: 'Áp dụng cho khách hàng đặt phòng trên hệ thống Mây An Nhiên',
     defaultCode: 'MAYANMOI',
   },
   {
     Icon: Ticket,
     badgeBg: 'linear-gradient(135deg, #fb7185, #e11d48)',
-    headline: 'Giảm đến 10% cho lần đặt vé tham quan & hoạt động đầu tiên',
-    subtext: 'Áp dụng cho khách hàng đặt chỗ trên hệ thống Mây An Nhiên',
-    defaultCode: 'MAYANMOI',
+    headline: 'Tiết kiệm đến 15% cho hệ thống Resort 5 sao & Villa cao cấp',
+    subtext: 'Áp dụng cho khách hàng đặt phòng trên hệ thống Mây An Nhiên',
+    defaultCode: 'RESORTVIP',
   },
 ]
 
@@ -420,7 +418,7 @@ export function OngoingCampaignsSection({ setPage, setService }) {
                   <span className="tvlk-sha-lbl">Mã ưu đãi áp dụng:</span>
                   <div className="tvlk-sha-voucher-card">
                     <strong className="tvlk-sha-code-pill">MAYAN500K</strong>
-                    <span className="tvlk-sha-code-note">Giảm 500.000 ₫ cho chuyến bay hoặc khách sạn bất kỳ</span>
+                    <span className="tvlk-sha-code-note">Giảm 500.000 ₫ cho đơn đặt phòng khách sạn & resort bất kỳ</span>
                   </div>
                 </div>
               </div>
@@ -432,10 +430,10 @@ export function OngoingCampaignsSection({ setPage, setService }) {
                 className="pay-cta-btn tvlk-sha-apply-btn"
                 onClick={() => {
                   setShowShaModal(false)
-                  goService('combo')
+                  goService('hotel')
                 }}
               >
-                Áp dụng ưu đãi vào Combo <ArrowRight size={14} strokeWidth={2} style={{ verticalAlign: 'middle', marginLeft: 4 }} />
+                Khám phá Khách sạn ưu đãi <ArrowRight size={14} strokeWidth={2} style={{ verticalAlign: 'middle', marginLeft: 4 }} />
               </button>
             </div>
           </div>
@@ -444,20 +442,20 @@ export function OngoingCampaignsSection({ setPage, setService }) {
 
       {/* 3 Colorful Campaign Banner Cards (Image 4) */}
       <div className="tvlk-campaign-trio">
-        {/* Card 1: Red Sun PhuQuoc Airways */}
+        {/* Card 1: Red Phú Quốc Beach Resort */}
         <article
           className="tvlk-mini-campaign-card campaign-red"
-          onClick={() => goService('flight')}
+          onClick={() => goService('hotel')}
           role="button"
           tabIndex={0}
-          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') goService('flight') }}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') goService('hotel') }}
         >
           <div className="tvlk-mini-campaign-copy">
             <span className="tvlk-mini-brand" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
               <Sun size={15} strokeWidth={1.8} />
-              <span>SUN PhuQuoc AIRWAYS</span>
+              <span>RESORT BIỂN PHÚ QUỐC</span>
             </span>
-            <h3>Deal hè siêu hot</h3>
+            <h3>Deal nghỉ dưỡng siêu hot</h3>
             <div className="tvlk-mini-discount">
               <small>Giảm đến</small>
               <strong>200K</strong>
@@ -473,20 +471,20 @@ export function OngoingCampaignsSection({ setPage, setService }) {
           />
         </article>
 
-        {/* Card 2: Teal Vietnam Airlines */}
+        {/* Card 2: Teal City Break & Villa */}
         <article
           className="tvlk-mini-campaign-card campaign-teal"
-          onClick={() => goService('flight')}
+          onClick={() => goService('hotel')}
           role="button"
           tabIndex={0}
-          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') goService('flight') }}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') goService('hotel') }}
         >
           <div className="tvlk-mini-campaign-copy">
             <span className="tvlk-mini-brand" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
               <Sparkles size={15} strokeWidth={1.8} />
-              <span>Vietnam Airlines</span>
+              <span>MÂY AN NHIÊN STAYS</span>
             </span>
-            <h3>Thả ga du lịch khám phá</h3>
+            <h3>Thả ga nghỉ dưỡng cuối tuần</h3>
             <div className="tvlk-mini-discount-inline">
               Giảm đến <strong>200K</strong>
             </div>
@@ -529,291 +527,7 @@ export function OngoingCampaignsSection({ setPage, setService }) {
 }
 
 /* =====================================================================
-   3. VÉ MÁY BAY GIÁ TỐT (Image 5)
-   ===================================================================== */
-const FLIGHT_FILTER_TABS = ['Hà Nội', 'Hồ Chí Minh', 'Đà Nẵng', 'Đông Nam Á', 'Đông Á', 'Khác']
-
-const FLIGHT_DEALS_BY_TAB = {
-  'Hà Nội': [
-    {
-      id: 'fd-hn-sgn',
-      route: 'Hà Nội - Sài Gòn (TP HCM)',
-      date: '5 thg 2 2027',
-      oldPrice: 881142,
-      price: 874858,
-      airline: 'Vietjet Air',
-      from: 'Hà Nội',
-      to: 'TP.HCM',
-      image: 'https://images.unsplash.com/photo-1583417319070-4a69db38a482?auto=format&fit=crop&w=700&q=80',
-    },
-    {
-      id: 'fd-hn-cl',
-      route: 'Hà Nội - Chu Lai',
-      date: '27 thg 12 2026',
-      oldPrice: 1367860,
-      price: 1075798,
-      airline: 'Vietnam Airlines',
-      from: 'Hà Nội',
-      to: 'Chu Lai',
-      image: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=700&q=80',
-    },
-    {
-      id: 'fd-hn-nt',
-      route: 'Hà Nội - Nha Trang',
-      date: '15 thg 12 2026',
-      oldPrice: 1210977,
-      price: 1142778,
-      airline: 'Bamboo Airways',
-      from: 'Hà Nội',
-      to: 'Nha Trang',
-      image: 'https://images.unsplash.com/photo-1559592413-7cec4d0cae2b?auto=format&fit=crop&w=700&q=80',
-    },
-    {
-      id: 'fd-hn-hue',
-      route: 'Hà Nội - Huế',
-      date: '29 thg 12 2026',
-      oldPrice: 1290000,
-      price: 1142778,
-      airline: 'Vietnam Airlines',
-      from: 'Hà Nội',
-      to: 'Huế',
-      image: 'https://images.unsplash.com/photo-1557750255-c76072a7aad1?auto=format&fit=crop&w=700&q=80',
-    },
-  ],
-  'Hồ Chí Minh': [
-    {
-      id: 'fd-sgn-dad',
-      route: 'TP HCM - Đà Nẵng',
-      date: '12 thg 12 2026',
-      oldPrice: 1450000,
-      price: 980000,
-      airline: 'Vietnam Airlines',
-      from: 'TP.HCM',
-      to: 'Đà Nẵng',
-      image: 'https://images.unsplash.com/photo-1559592413-7cec4d0cae2b?auto=format&fit=crop&w=700&q=80',
-    },
-    {
-      id: 'fd-sgn-pqc',
-      route: 'TP HCM - Phú Quốc',
-      date: '18 thg 12 2026',
-      oldPrice: 1250000,
-      price: 890000,
-      airline: 'Vietjet Air',
-      from: 'TP.HCM',
-      to: 'Phú Quốc',
-      image: 'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=700&q=80',
-    },
-    {
-      id: 'fd-sgn-han',
-      route: 'TP HCM - Hà Nội',
-      date: '22 thg 12 2026',
-      oldPrice: 1890000,
-      price: 1420000,
-      airline: 'Bamboo Airways',
-      from: 'TP.HCM',
-      to: 'Hà Nội',
-      image: 'https://images.unsplash.com/photo-1509030450996-dd1a26dda07a?auto=format&fit=crop&w=700&q=80',
-    },
-    {
-      id: 'fd-sgn-dli',
-      route: 'TP HCM - Đà Lạt',
-      date: '25 thg 12 2026',
-      oldPrice: 1120000,
-      price: 790000,
-      airline: 'Vietjet Air',
-      from: 'TP.HCM',
-      to: 'Đà Lạt',
-      image: 'https://images.unsplash.com/photo-1500534314209-a25ddb2bd429?auto=format&fit=crop&w=700&q=80',
-    },
-  ],
-  'Đà Nẵng': [
-    {
-      id: 'fd-dad-han',
-      route: 'Đà Nẵng - Hà Nội',
-      date: '14 thg 12 2026',
-      oldPrice: 1320000,
-      price: 940000,
-      airline: 'Vietnam Airlines',
-      from: 'Đà Nẵng',
-      to: 'Hà Nội',
-      image: 'https://images.unsplash.com/photo-1509030450996-dd1a26dda07a?auto=format&fit=crop&w=700&q=80',
-    },
-    {
-      id: 'fd-dad-sgn',
-      route: 'Đà Nẵng - Sài Gòn (TP HCM)',
-      date: '19 thg 12 2026',
-      oldPrice: 1290000,
-      price: 960000,
-      airline: 'Vietjet Air',
-      from: 'Đà Nẵng',
-      to: 'TP.HCM',
-      image: 'https://images.unsplash.com/photo-1583417319070-4a69db38a482?auto=format&fit=crop&w=700&q=80',
-    },
-    {
-      id: 'fd-dad-pqc',
-      route: 'Đà Nẵng - Phú Quốc',
-      date: '24 thg 12 2026',
-      oldPrice: 1650000,
-      price: 1290000,
-      airline: 'Bamboo Airways',
-      from: 'Đà Nẵng',
-      to: 'Phú Quốc',
-      image: 'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=700&q=80',
-    },
-    {
-      id: 'fd-dad-dli',
-      route: 'Đà Nẵng - Đà Lạt',
-      date: '28 thg 12 2026',
-      oldPrice: 1490000,
-      price: 1150000,
-      airline: 'Vietnam Airlines',
-      from: 'Đà Nẵng',
-      to: 'Đà Lạt',
-      image: 'https://images.unsplash.com/photo-1500534314209-a25ddb2bd429?auto=format&fit=crop&w=700&q=80',
-    },
-  ],
-  'Đông Nam Á': [
-    {
-      id: 'fd-sea-bkk',
-      route: 'TP HCM - Bangkok',
-      date: '16 thg 1 2027',
-      oldPrice: 2450000,
-      price: 1850000,
-      airline: 'Vietjet Air',
-      from: 'TP.HCM',
-      to: 'Bangkok',
-      image: 'https://images.unsplash.com/photo-1508009603885-50cf7c579365?auto=format&fit=crop&w=700&q=80',
-    },
-    {
-      id: 'fd-sea-sin',
-      route: 'Hà Nội - Singapore',
-      date: '20 thg 1 2027',
-      oldPrice: 3120000,
-      price: 2390000,
-      airline: 'Vietnam Airlines',
-      from: 'Hà Nội',
-      to: 'Singapore',
-      image: 'https://images.unsplash.com/photo-1525625293386-3f8f99389edd?auto=format&fit=crop&w=700&q=80',
-    },
-    {
-      id: 'fd-sea-kul',
-      route: 'TP HCM - Kuala Lumpur',
-      date: '25 thg 1 2027',
-      oldPrice: 2180000,
-      price: 1620000,
-      airline: 'Bamboo Airways',
-      from: 'TP.HCM',
-      to: 'Kuala Lumpur',
-      image: 'https://images.unsplash.com/photo-1596422846543-75c6fc197f07?auto=format&fit=crop&w=700&q=80',
-    },
-    {
-      id: 'fd-sea-dps',
-      route: 'TP HCM - Bali',
-      date: '2 thg 2 2027',
-      oldPrice: 4250000,
-      price: 3490000,
-      airline: 'Vietjet Air',
-      from: 'TP.HCM',
-      to: 'Bali',
-      image: 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?auto=format&fit=crop&w=700&q=80',
-    },
-  ],
-}
-
-export function FlightDealsSection({ setPage, setService, setKeyword, onChooseItem }) {
-  const { catalog } = useContext(CatalogCtx)
-  const [activeTab, setActiveTab] = useState('Hà Nội')
-
-  const baseCards = FLIGHT_DEALS_BY_TAB[activeTab] || FLIGHT_DEALS_BY_TAB['Hà Nội']
-  const cards = baseCards.map((card, idx) => {
-    const realFlight =
-      catalog.flights.find((f) => f.to === card.to || f.from === card.from) ||
-      catalog.flights[idx % Math.max(1, catalog.flights.length)]
-    return {
-      ...card,
-      flightRef: realFlight
-        ? { ...realFlight, from: card.from, to: card.to, price: card.price, airline: card.airline || realFlight.airline }
-        : null,
-    }
-  })
-
-  const handlePickFlight = (card) => {
-    setKeyword?.(card.to)
-    if (card.flightRef && onChooseItem) {
-      onChooseItem(card.flightRef)
-    } else {
-      setService?.('flight')
-      setPage?.('flight')
-    }
-  }
-
-  return (
-    <section className="container section-block tvlk-deals-section">
-      <div className="tvlk-section-head-row">
-        <h2>Vé máy bay giá tốt</h2>
-        <button
-          type="button"
-          className="tvlk-head-chevron"
-          aria-label="Xem tất cả vé máy bay"
-          onClick={() => { setService?.('flight'); setPage?.('flight') }}
-        >
-          <ChevronRight size={20} strokeWidth={1.8} />
-        </button>
-      </div>
-
-      <div className="tvlk-filter-pills" role="tablist" aria-label="Lọc vé máy bay theo khu vực">
-        {FLIGHT_FILTER_TABS.map((tab) => (
-          <button
-            type="button"
-            key={tab}
-            role="tab"
-            aria-selected={activeTab === tab}
-            className={`tvlk-filter-pill ${activeTab === tab ? 'active' : ''}`}
-            onClick={() => setActiveTab(tab)}
-          >
-            {tab}
-          </button>
-        ))}
-      </div>
-
-      <div className="tvlk-photo-cards-grid">
-        {cards.map((card, idx) => (
-          <article
-            key={card.id}
-            className="tvlk-deal-card"
-            onClick={() => handlePickFlight(card, idx)}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') handlePickFlight(card, idx) }}
-          >
-            <div
-              className="tvlk-deal-photo"
-              style={{ backgroundImage: `url(${card.image})` }}
-            >
-              <span className="tvlk-badge-dark-tl">MỘT CHIỀU</span>
-              <span className="tvlk-ribbon-orange-br">Giá tốt chỉ từ</span>
-            </div>
-
-            <div className="tvlk-deal-body">
-              <h3 className="tvlk-deal-title">{card.route}</h3>
-              <div className="tvlk-deal-meta">
-                <span className="tvlk-gold-crown" aria-hidden="true">
-                  <Crown size={15} strokeWidth={1.8} />
-                </span>
-                <span>{card.date}</span>
-              </div>
-              <div className="tvlk-deal-old-price">{formatCurrency(card.oldPrice)}</div>
-              <div className="tvlk-deal-price">{formatCurrency(card.price)}</div>
-            </div>
-          </article>
-        ))}
-      </div>
-    </section>
-  )
-}
-
-/* =====================================================================
-   4. KHÁCH SẠN GIÁ TỐT (Image 6)
+   3. KHÁCH SẠN GIÁ TỐT (Image 6)
    ===================================================================== */
 const HOTEL_FILTER_TABS = ['Nội địa', 'Đà Nẵng', 'Phú Quốc', 'Đà Lạt', 'Nha Trang', 'Vũng Tàu', 'Hội An', 'Sapa']
 
@@ -995,137 +709,7 @@ export function HotelDealsSection({ setPage, setService, setKeyword, onChooseIte
 }
 
 /* =====================================================================
-   5. VÉ VUI CHƠI GIÁ TỐT (Image 7)
-   ===================================================================== */
-const ACTIVITY_FILTER_TABS = [
-  'Đà Nẵng',
-  'TP. Hồ Chí Minh - Lân cận',
-  'Hà Nội - Lân cận',
-  'Nha Trang - Phú Quốc',
-  'Đà Lạt - Phan Thiết',
-  'Khác',
-]
-
-const ACTIVITY_CARDS = [
-  {
-    id: 'act-1',
-    location: 'Hòa Ninh',
-    title: 'Sun World Ba Na Hills tại Đà Nẵng',
-    rating: '9.0/10',
-    reviews: '76,7k đánh giá',
-    price: 1000000,
-    official: true,
-    image: 'https://images.unsplash.com/photo-1559592413-7cec4d0cae2b?auto=format&fit=crop&w=800&q=80',
-  },
-  {
-    id: 'act-2',
-    location: 'Bình Minh',
-    title: 'Vé VinWonders Nam Hội An',
-    rating: '9.7/10',
-    reviews: '17,3k đánh giá',
-    price: 360000,
-    official: true,
-    image: 'https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&w=800&q=80',
-  },
-  {
-    id: 'act-3',
-    location: 'Cẩm Nam',
-    title: 'Vé Ký ức Hội An',
-    rating: '9.2/10',
-    reviews: '6,2k đánh giá',
-    price: 540000,
-    official: true,
-    image: 'https://images.unsplash.com/photo-1540555700478-4be289fbecef?auto=format&fit=crop&w=800&q=80',
-  },
-  {
-    id: 'act-4',
-    location: 'Cẩm Thanh',
-    title: 'Vé đi thuyền thúng Rừng dừa',
-    rating: '9.7/10',
-    reviews: '7,4k đánh giá',
-    price: 86000,
-    official: false,
-    image: 'https://images.unsplash.com/photo-1504280390367-361c6d9f38f4?auto=format&fit=crop&w=800&q=80',
-  },
-]
-
-export function ActivityDealsSection({ setPage, setService, setKeyword }) {
-  const [activeTab, setActiveTab] = useState('Đà Nẵng')
-
-  const goActivity = (loc) => {
-    if (loc) setKeyword?.(loc)
-    setService?.('activity')
-    setPage?.('activity')
-  }
-
-  return (
-    <section className="container section-block tvlk-deals-section">
-      <div className="tvlk-section-head-row">
-        <h2>Vé vui chơi giá tốt</h2>
-        <button
-          type="button"
-          className="tvlk-head-chevron"
-          aria-label="Xem tất cả vé vui chơi"
-          onClick={goActivity}
-        >
-          <ChevronRight size={20} strokeWidth={1.8} />
-        </button>
-      </div>
-
-      <div className="tvlk-filter-pills" role="tablist" aria-label="Lọc vé vui chơi theo khu vực">
-        {ACTIVITY_FILTER_TABS.map((tab) => (
-          <button
-            type="button"
-            key={tab}
-            role="tab"
-            aria-selected={activeTab === tab}
-            className={`tvlk-filter-pill ${activeTab === tab ? 'active' : ''}`}
-            onClick={() => setActiveTab(tab)}
-          >
-            {tab}
-          </button>
-        ))}
-      </div>
-
-      <div className="tvlk-photo-cards-grid">
-        {ACTIVITY_CARDS.map((card) => (
-          <article
-            key={card.id}
-            className="tvlk-deal-card"
-            onClick={() => goActivity(activeTab === 'Đà Nẵng' ? card.location : activeTab)}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') goActivity(activeTab === 'Đà Nẵng' ? card.location : activeTab) }}
-          >
-            <div
-              className="tvlk-deal-photo"
-              style={{ backgroundImage: `url(${card.image})` }}
-            >
-              <span className="tvlk-badge-coral-tl" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                <MapPin size={13} strokeWidth={1.8} aria-hidden="true" />
-                <span>{card.location}</span>
-              </span>
-              {card.official && (
-                <span className="tvlk-official-seal">ĐỐI TÁC CHÍNH THỨC</span>
-              )}
-            </div>
-
-            <div className="tvlk-deal-body">
-              <h3 className="tvlk-deal-title">{card.title}</h3>
-              <div className="tvlk-deal-rating-static">
-                <strong>{card.rating}</strong> · <span>{card.reviews}</span>
-              </div>
-              <div className="tvlk-deal-price">{formatCurrency(card.price)}</div>
-            </div>
-          </article>
-        ))}
-      </div>
-    </section>
-  )
-}
-
-/* =====================================================================
-   6. MẸO DU LỊCH & CẢM HỨNG
+   4. MẸO DU LỊCH & CẢM HỨNG
    ===================================================================== */
 const INSPIRATION_TABS = [
   'Việt Nam',
@@ -1243,90 +827,6 @@ export function TravelInspirationSection({ setPage }) {
    ===================================================================== */
 const POPULAR_VN_TABS = [
   {
-    id: 'dom-flight',
-    label: 'Vé máy bay nội địa',
-    targetPage: 'flight',
-    links: [
-      'Vé máy bay Sài Gòn đi Hà Nội',
-      'Vé máy bay Hà Nội đi Sài Gòn',
-      'Vé máy bay Đà Nẵng đi Hà Nội',
-      'Vé máy bay Vinh đi Sài Gòn',
-      'Vé máy bay Sài Gòn đi Đà Nẵng',
-      'Vé máy bay Hà Nội đi Đà Nẵng',
-      'Vé máy bay Đà Nẵng đi Sài Gòn',
-      'Vé máy bay Vinh đi Nha Trang',
-      'Vé máy bay Sài Gòn đi Phú Quốc',
-      'Vé máy bay Hà Nội đi Nha Trang',
-      'Vé máy bay Đà Nẵng đi Đà Lạt',
-      'Vé máy bay Vinh đi Đà Lạt',
-      'Vé máy bay Sài Gòn đi Quy Nhơn',
-      'Vé máy bay Hà Nội đi Phú Quốc',
-      'Vé máy bay Đà Nẵng đi Nha Trang',
-      'Vé máy bay Vinh đi Hà Nội',
-      'Vé máy bay Sài Gòn đi Huế',
-      'Vé máy bay Hà Nội đi Đà Lạt',
-      'Vé máy bay Đà Nẵng đi Phú Quốc',
-      'Vé máy bay Vinh đi Buôn Ma Thuột',
-      'Vé máy bay Sài Gòn đi Nha Trang',
-      'Vé máy bay Hà Nội đi Cần Thơ',
-      'Vé máy bay Đà Nẵng đi Cần Thơ',
-      'Vé máy bay Vinh đi Quy Nhơn',
-      'Vé máy bay Sài Gòn đi Đà Lạt',
-      'Vé máy bay Hà Nội đi Huế',
-      'Vé máy bay Đà Nẵng đi Hải Phòng',
-      'Vé máy bay Vinh đi Đà Nẵng',
-      'Vé máy bay Sài Gòn đi Thanh Hoá',
-      'Vé máy bay Hà Nội đi Quy Nhơn',
-      'Vé máy bay Đà Nẵng đi Buôn Ma Thuột',
-      'Vé máy bay Vinh đi Phú Quốc',
-      'Vé máy bay Sài Gòn đi Vinh',
-      'Vé máy bay Hà Nội đi Côn Đảo',
-      'Vé máy bay Đà Nẵng đi Vinh',
-      'Vé máy bay Vinh đi Cần Thơ',
-      'Vé máy bay Sài Gòn đi Pleiku',
-      'Vé máy bay Hà Nội đi Buôn Ma Thuột',
-      'Vé máy bay Đà Nẵng đi Pleiku',
-    ],
-  },
-  {
-    id: 'intl-flight',
-    label: 'Vé máy bay quốc tế',
-    targetPage: 'flight',
-    links: [
-      'Vé máy bay đi Bangkok',
-      'Vé máy bay đi Singapore',
-      'Vé máy bay đi Seoul',
-      'Vé máy bay đi Tokyo',
-      'Vé máy bay đi Đài Bắc',
-      'Vé máy bay đi Kuala Lumpur',
-      'Vé máy bay đi Bali',
-      'Vé máy bay đi Sydney',
-      'Vé máy bay đi Melbourne',
-      'Vé máy bay đi Paris',
-      'Vé máy bay đi Hồng Kông',
-      'Vé máy bay đi Thượng Hải',
-    ],
-  },
-  {
-    id: 'airlines',
-    label: 'Hãng hàng không',
-    targetPage: 'flight',
-    links: [
-      'Vietnam Airlines',
-      'Vietjet Air',
-      'Bamboo Airways',
-      'Vietravel Airlines',
-      'Pacific Airlines',
-      'Singapore Airlines',
-      'Thai Airways',
-      'Korean Air',
-      'ANA All Nippon Airways',
-      'Cathay Pacific',
-      'Qatar Airways',
-      'Emirates',
-    ],
-  },
-  {
     id: 'vn-hotels',
     label: 'Khách sạn tại Việt Nam',
     targetPage: 'hotel',
@@ -1403,36 +903,6 @@ const POPULAR_VN_TABS = [
       'Khách sạn trung tâm Hải Châu',
       'Homestay An Thượng Đà Nẵng',
       'Khách sạn gia đình Đà Nẵng',
-    ],
-  },
-  {
-    id: 'vn-activities',
-    label: 'Điểm tham quan tại Việt Nam',
-    targetPage: 'activity',
-    links: [
-      'Sun World Ba Na Hills Đà Nẵng',
-      'VinWonders Phú Quốc',
-      'VinWonders Nha Trang',
-      'Vé Ký Ức Hội An',
-      'Cáp treo Fansipan Sapa',
-      'Sun World Hạ Long',
-      'Thuyền thúng Rừng dừa Bảy Mẫu',
-      'Landmark 81 SkyView TP.HCM',
-    ],
-  },
-  {
-    id: 'bus-tickets',
-    label: 'Vé xe khách',
-    targetPage: 'bus',
-    links: [
-      'Xe Sài Gòn đi Đà Lạt',
-      'Xe Sài Gòn đi Vũng Tàu',
-      'Xe Sài Gòn đi Nha Trang',
-      'Xe Sài Gòn đi Phan Thiết',
-      'Xe Hà Nội đi Sapa',
-      'Xe Hà Nội đi Hạ Long',
-      'Xe Hà Nội đi Ninh Bình',
-      'Xe Đà Nẵng đi Hội An',
     ],
   },
 ]
@@ -1578,7 +1048,7 @@ export function AppDownloadBanner() {
             </div>
 
             <p className="tvlk-app-footnote">
-              *Nền tảng đặt vé máy bay, khách sạn, combo và trải nghiệm du lịch trực tuyến Mây An Nhiên Việt Nam.
+              *Nền tảng đặt phòng khách sạn, resort và nghỉ dưỡng trực tuyến Mây An Nhiên Việt Nam.
             </p>
           </div>
         </div>
@@ -1634,9 +1104,9 @@ export function DestinationSection() {
   )
 }
 
-export function ListingPreview({ title, type, onChoose, onOpenReviews }) {
+export function ListingPreview({ title, onChoose, onOpenReviews }) {
   const { catalog, catalogStatus } = useContext(CatalogCtx)
-  const list = type === 'flight' ? catalog.flights : catalog.hotels
+  const list = catalog.hotels
   return (
     <section className="container section-block">
       <div className="section-title">
@@ -1645,13 +1115,11 @@ export function ListingPreview({ title, type, onChoose, onOpenReviews }) {
           <h2>{title}</h2>
         </div>
       </div>
-      <div className={type === 'flight' ? 'flight-list' : 'hotel-grid'}>
+      <div className="hotel-grid">
         {catalogStatus === 'loading'
           ? <SkeletonList count={2} />
           : list.map((item) => (
-            type === 'flight'
-              ? <FlightCard key={item.id} flight={item} onChoose={onChoose} />
-              : <HotelCard key={item.id} hotel={item} onChoose={onChoose} onOpenReviews={onOpenReviews} />
+            <HotelCard key={item.id} hotel={item} onChoose={onChoose} onOpenReviews={onOpenReviews} />
           ))}
       </div>
     </section>
@@ -1682,7 +1150,7 @@ export function HomePage({
         <div className="tvl-hero-overlay" aria-hidden="true" />
         <div className="container tvl-hero-container">
           <h1 className="tvl-hero-title">
-            Mây An Nhiên — Đặt trọn hành trình, một chạm đi bất cứ đâu
+            Mây An Nhiên — Đặt phòng khách sạn, một chạm nghỉ dưỡng an nhiên
           </h1>
 
           <SearchCard
@@ -1707,10 +1175,7 @@ export function HomePage({
       {/* 2. Ưu đãi đang diễn ra */}
       <OngoingCampaignsSection setPage={setPage} setService={setService} />
 
-      {/* 3. Vé máy bay giá tốt */}
-      <FlightDealsSection setPage={setPage} setService={setService} setKeyword={setKeyword} onChooseItem={onChooseItem} />
-
-      {/* 4. Khách sạn giá tốt */}
+      {/* 3. Khách sạn giá tốt */}
       <HotelDealsSection
         setPage={setPage}
         setService={setService}
@@ -1719,16 +1184,13 @@ export function HomePage({
         onOpenReviews={onOpenReviews}
       />
 
-      {/* 5. Vé vui chơi giá tốt */}
-      <ActivityDealsSection setPage={setPage} setService={setService} setKeyword={setKeyword} />
-
-      {/* 6. Mẹo Du Lịch & Cảm Hứng */}
+      {/* 4. Mẹo Du Lịch & Cảm Hứng */}
       <TravelInspirationSection setPage={setPage} />
 
-      {/* 7. Phổ biến ở Việt Nam */}
+      {/* 5. Phổ biến ở Việt Nam */}
       <PopularVietnamSection setKeyword={setKeyword} setService={setService} setPage={setPage} />
 
-      {/* 8. #1 Ứng dụng du lịch Mây An Nhiên Tất-cả-trong-một */}
+      {/* 6. Ứng dụng đặt phòng Mây An Nhiên */}
       <AppDownloadBanner />
     </div>
   )

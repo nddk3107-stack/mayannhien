@@ -3,10 +3,9 @@ import { Router } from 'express'
 import { randomBytes } from 'node:crypto'
 import ExcelJS from 'exceljs'
 import {
-  db, listFlights, listHotels, listPromotions, hotelOut, flightOut, promoOut, comboOut,
-  roomOut, seedFlightSeats, listFlightSeats, releaseFlightSeat, addLoyaltyForBooking,
+  db, listHotels, listPromotions, hotelOut, promoOut,
+  roomOut, addLoyaltyForBooking,
   deleteSessionsOfUser, writeAuditLog, listAuditLog, listAuditLogsFiltered, listPaymentAttempts, listPaymentTransactions,
-  listExtraServices, getExtraService, createExtraService, updateExtraService, deleteExtraService,
 } from './db.js'
 import os from 'node:os'
 import { requireAdmin } from './auth.js'
@@ -251,25 +250,8 @@ export function buildDashboardOverview(rangeParam = '30d') {
     }
   }
 
-  const activeFlightsList = db.prepare('SELECT id, airline, flight_code, origin, dest, total_seats FROM flights WHERE is_active = 1').all()
-  for (const fl of activeFlightsList) {
-    const availSeats = db.prepare("SELECT COUNT(*) AS c FROM flight_seats WHERE flight_id = ? AND status = 'available'").get(fl.id)?.c ?? 72
-    const totalSeats = Number(fl.total_seats) || 72
-    if (availSeats <= 18) {
-      low_inventory_alerts.push({
-        id: fl.id,
-        type: 'flight',
-        name: `${fl.airline} (${fl.origin} → ${fl.dest})`,
-        remaining: availSeats,
-        total: totalSeats,
-      })
-    }
-  }
-
   const hotelsCount = db.prepare('SELECT COUNT(*) AS c FROM hotels WHERE is_active = 1').get().c
   const roomsCount = db.prepare('SELECT COUNT(*) AS c FROM rooms WHERE is_active = 1').get().c
-  const flightsCount = db.prepare('SELECT COUNT(*) AS c FROM flights WHERE is_active = 1').get().c
-  const combosCount = db.prepare('SELECT COUNT(*) AS c FROM combos WHERE is_active = 1').get().c
   const promosCount = db.prepare('SELECT COUNT(*) AS c FROM promotions WHERE is_active = 1').get().c
 
   // C. Khối Biểu đồ & Phân bổ
@@ -332,8 +314,6 @@ export function buildDashboardOverview(rangeParam = '30d') {
 
   const serviceBuckets = {
     hotel: { key: 'hotel', label: 'Khách sạn', orders_count: 0, revenue: 0 },
-    flight: { key: 'flight', label: 'Chuyến bay', orders_count: 0, revenue: 0 },
-    combo: { key: 'combo', label: 'Combo du lịch', orders_count: 0, revenue: 0 },
   }
 
   for (const r of allPeriodRows) {
@@ -343,12 +323,11 @@ export function buildDashboardOverview(rangeParam = '30d') {
       statusBuckets[sKey].amount += Number(r.total) || 0
     }
     const isValidPaid = r.payment_status === 'paid' && ['confirmed', 'checked_in', 'completed'].includes(sKey)
-    const svcKey = r.service_type === 'flight' ? 'flight' : r.service_type === 'combo' ? 'combo' : 'hotel'
     if (r.status !== 'Đã hủy') {
-      serviceBuckets[svcKey].orders_count += 1
+      serviceBuckets.hotel.orders_count += 1
     }
     if (isValidPaid) {
-      serviceBuckets[svcKey].revenue += Number(r.total) || 0
+      serviceBuckets.hotel.revenue += Number(r.total) || 0
     }
   }
 
@@ -414,10 +393,8 @@ export function buildDashboardOverview(rangeParam = '30d') {
       active_catalog: {
         hotels: hotelsCount,
         rooms: roomsCount,
-        flights: flightsCount,
-        combos: combosCount,
         promotions: promosCount,
-        totalProducts: hotelsCount + flightsCount + combosCount,
+        totalProducts: hotelsCount,
       },
     },
     charts: {
@@ -1037,209 +1014,9 @@ adminRouter.delete('/rooms/:id', (req, res) => {
   ok(res, { id: cur.id, isActive: false })
 })
 
-/* ---------------------------------------------------------------- flights */
-const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/
-const FLIGHT_STATUSES = ['scheduled', 'boarding', 'departed', 'cancelled']
-
-adminRouter.get('/flights', (req, res) => ok(res, listFlights(true)))
-
-function flightPayload(b, cur) {
-  const src = cur
-    ? {
-      flightCode: b.flightCode ?? cur.flight_code,
-      airline: b.airline ?? cur.airline, logo: b.logo ?? cur.logo, from: b.from ?? cur.origin,
-      to: b.to ?? cur.dest, depart: b.depart ?? cur.depart, arrive: b.arrive ?? cur.arrive,
-      duration: b.duration ?? cur.duration, price: b.price ?? cur.price,
-      businessPrice: b.businessPrice ?? cur.business_price,
-      totalSeats: b.totalSeats ?? cur.total_seats ?? 72,
-      flightStatus: b.flightStatus ?? cur.flight_status ?? 'scheduled',
-      cutoffHours: b.cutoffHours ?? cur.cutoff_hours ?? 2,
-      tag: b.tag ?? cur.tag,
-      hasPromo: b.hasPromo ?? !!cur.has_promo, isActive: b.isActive ?? !!cur.is_active
-    }
-    : b
-  const priceNum = int(src.price, 10000, 100000000)
-  const bizPrice = src.businessPrice != null && src.businessPrice !== ''
-    ? int(src.businessPrice, 10000, 200000000)
-    : (priceNum ? Math.round(priceNum * 1.8) : null)
-  const fStatus = FLIGHT_STATUSES.includes(src.flightStatus) ? src.flightStatus : 'scheduled'
-  const out = {
-    flightCode: txt(src.flightCode ?? '', 24, 0) || null,
-    airline: txt(src.airline, 60), logo: txt(src.logo ?? '', 6, 0) ?? '',
-    from: txt(src.from, 60), to: txt(src.to, 60),
-    depart: txt(src.depart, 5, 5), arrive: txt(src.arrive, 5, 5),
-    duration: txt(src.duration, 24), tag: txt(src.tag ?? '', 40, 0) ?? '',
-    price: priceNum,
-    businessPrice: bizPrice,
-    totalSeats: int(src.totalSeats ?? 72, 12, 600) ?? 72,
-    flightStatus: fStatus,
-    cutoffHours: int(src.cutoffHours ?? 2, 0, 48) ?? 2,
-    hasPromo: bool(src.hasPromo),
-    isActive: fStatus === 'cancelled' ? false : bool(src.isActive),
-  }
-  if (!out.airline || !out.from || !out.to) return { error: 'Hãng bay, sân bay đi và sân bay đến là bắt buộc.' }
-  if (!HHMM.test(out.depart) || !HHMM.test(out.arrive)) return { error: 'Giờ khởi hành/hạ cánh phải dạng HH:MM.' }
-  if (out.price == null || out.hasPromo == null || out.isActive == null || !out.duration)
-    return { error: 'Dữ liệu chuyến bay không hợp lệ (thời lượng, giá hoặc trạng thái).' }
-  return { value: out }
-}
-
-adminRouter.post('/flights', (req, res) => {
-  const r = flightPayload(req.body || {})
-  if (r.error) return bad(res, r.error)
-  const id = newId('fl')
-  const fCode = r.value.flightCode || `${r.value.logo || 'VN'}-${id.slice(-3).toUpperCase()}`
-  db.prepare(`INSERT INTO flights (id, flight_code, airline, logo, origin, dest, depart, arrive, duration, price, business_price, total_seats, flight_status, cutoff_hours, tag, has_promo, is_active)
-              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-    .run(id, fCode, r.value.airline, r.value.logo, r.value.from, r.value.to, r.value.depart, r.value.arrive,
-      r.value.duration, r.value.price, r.value.businessPrice, r.value.totalSeats, r.value.flightStatus, r.value.cutoffHours,
-      r.value.tag, r.value.hasPromo ? 1 : 0, r.value.isActive ? 1 : 0)
-  try { seedFlightSeats() } catch { }
-  audit(req, 'admin.flight.create', 'flight', id, `${r.value.airline} (${fCode}) ${r.value.from}->${r.value.to}`)
-  broadcastCatalogUpdated('flight', 'created', { id })
-  res.status(201).json({ ok: true, data: flightOut(db.prepare('SELECT * FROM flights WHERE id = ?').get(id)) })
-})
-
-adminRouter.patch('/flights/:id', (req, res) => {
-  const cur = db.prepare('SELECT * FROM flights WHERE id = ?').get(req.params.id)
-  if (!cur) return bad(res, 'Không tìm thấy chuyến bay.', 404)
-  const r = flightPayload(req.body || {}, cur)
-  if (r.error) return bad(res, r.error)
-  db.prepare(`UPDATE flights SET flight_code=?, airline=?, logo=?, origin=?, dest=?, depart=?, arrive=?, duration=?, price=?,
-              business_price=?, total_seats=?, flight_status=?, cutoff_hours=?, tag=?, has_promo=?, is_active=?,
-              updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?`)
-    .run(r.value.flightCode || cur.flight_code, r.value.airline, r.value.logo, r.value.from, r.value.to, r.value.depart, r.value.arrive,
-      r.value.duration, r.value.price, r.value.businessPrice, r.value.totalSeats, r.value.flightStatus, r.value.cutoffHours,
-      r.value.tag, r.value.hasPromo ? 1 : 0, r.value.isActive ? 1 : 0, cur.id)
-  audit(req, 'admin.flight.update', 'flight', cur.id, `${r.value.airline} ${r.value.from}->${r.value.to} status=${r.value.flightStatus}`)
-  broadcastCatalogUpdated('flight', 'updated', { id: cur.id })
-  ok(res, flightOut(db.prepare('SELECT * FROM flights WHERE id = ?').get(cur.id)))
-})
-
-adminRouter.delete('/flights/:id', (req, res) => {
-  const cur = db.prepare('SELECT * FROM flights WHERE id = ?').get(req.params.id)
-  if (!cur) return bad(res, 'Không tìm thấy chuyến bay.', 404)
-  const comboRefs = db.prepare('SELECT COUNT(*) AS c FROM combos WHERE flight_id = ?').get(cur.id).c
-  const bookingRefs = db.prepare("SELECT COUNT(*) AS c FROM bookings WHERE item_id = ? AND service_type = 'flight'").get(cur.id).c
-  db.prepare("UPDATE flights SET is_active = 0, flight_status = 'cancelled', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?").run(cur.id)
-  const msg = `Đã chuyển chuyến bay sang Ngừng bán (Cancelled) để bảo toàn ${bookingRefs} đơn đặt và ${comboRefs} combo liên kết.`
-  audit(req, 'admin.flight.delete', 'flight', cur.id, `${cur.airline} ${cur.origin}->${cur.dest} (${msg})`)
-  broadcastCatalogUpdated('flight', 'deleted', { id: cur.id })
-  ok(res, { id: cur.id, isActive: false, message: msg })
-})
-
-// Quản lý sơ đồ ghế (flight_seats) cho từng chuyến bay
-adminRouter.get('/flights/:id/seats', (req, res) => {
-  const flight = db.prepare('SELECT * FROM flights WHERE id = ?').get(req.params.id)
-  if (!flight) return bad(res, 'Không tìm thấy chuyến bay.', 404)
-  let seats = listFlightSeats(flight.id)
-  if (!seats.length) {
-    try { seedFlightSeats() } catch { }
-    seats = listFlightSeats(flight.id)
-  }
-  ok(res, { flight: flightOut(flight), seats })
-})
-
-adminRouter.patch('/flights/:id/seats/:seatCode', (req, res) => {
-  const flight = db.prepare('SELECT * FROM flights WHERE id = ?').get(req.params.id)
-  if (!flight) return bad(res, 'Không tìm thấy chuyến bay.', 404)
-  const seatCode = String(req.params.seatCode || '').toUpperCase().trim()
-  const seat = db.prepare('SELECT * FROM flight_seats WHERE flight_id = ? AND seat_code = ?').get(flight.id, seatCode)
-  if (!seat) return bad(res, 'Không tìm thấy mã ghế trên chuyến bay này.', 404)
-
-  const nextStatus = req.body?.status === 'available' ? 'available' : req.body?.status === 'booked' ? 'booked' : (seat.status === 'available' ? 'booked' : 'available')
-  db.prepare(`UPDATE flight_seats SET status = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE flight_id = ? AND seat_code = ?`)
-    .run(nextStatus, flight.id, seatCode)
-  audit(req, 'admin.flight.seat_toggle', 'flight_seat', `${flight.id}:${seatCode}`, `${seat.status} -> ${nextStatus}`)
-  ok(res, { flightId: flight.id, seatCode, status: nextStatus })
-})
-
-/* ----------------------------------------------------------------- combos */
-adminRouter.get('/combos', (req, res) => {
-  const rows = db.prepare('SELECT * FROM combos ORDER BY id').all()
-  const items = rows
-    .map((row) => comboOut(row,
-      db.prepare('SELECT * FROM hotels WHERE id = ?').get(row.hotel_id),
-      db.prepare('SELECT * FROM flights WHERE id = ?').get(row.flight_id)))
-    .filter(Boolean)
-  ok(res, items)
-})
-
-function comboPayload(b, cur) {
-  const hotelId = txt(b.hotelId ?? cur?.hotel_id, 64)
-  const roomId = txt(b.roomId ?? cur?.room_id ?? '', 64, 0) || null
-  const flightId = txt(b.flightId ?? cur?.flight_id, 64)
-  const name = txt(b.name ?? cur?.name, 140)
-  const saving = int(b.saving ?? cur?.saving, 0, 20000000)
-  const maxSlots = int(b.maxSlots ?? cur?.max_slots ?? 20, 1, 10000) ?? 20
-  const description = txt(b.description ?? cur?.description ?? '', 600, 0) ?? ''
-  const image = txt(b.image ?? cur?.image ?? '', 800, 0) ?? ''
-  const validFrom = b.validFrom === undefined ? (cur?.valid_from ?? null) : (b.validFrom || null)
-  const validTo = b.validTo === undefined ? (cur?.valid_to ?? null) : (b.validTo || null)
-  const priceOverride = b.priceOverride === undefined ? (cur?.price_override ?? null) : b.priceOverride
-  const isActive = b.isActive === undefined ? !!cur?.is_active : bool(b.isActive)
-  const DATE = /^\d{4}-\d{2}-\d{2}$/
-
-  if (!name) return { error: 'Tên combo là bắt buộc.' }
-  if (!hotelId || !exists('hotels', hotelId)) return { error: 'Combo phải liên kết tới một khách sạn hợp lệ.' }
-  if (!flightId || !exists('flights', flightId)) return { error: 'Combo phải liên kết tới một chuyến bay hợp lệ.' }
-  if (saving == null) return { error: 'Mức giảm phải là số nguyên ≥ 0.' }
-  if (priceOverride != null && priceOverride !== '' && int(priceOverride, 10000, 100000000) == null)
-    return { error: 'Giá ghi đè (nếu có) phải ≥ 10.000₫.' }
-  if ((validFrom && !DATE.test(validFrom)) || (validTo && !DATE.test(validTo))) return { error: 'Ngày phải dạng YYYY-MM-DD.' }
-  if (validFrom && validTo && validFrom > validTo) return { error: 'Ngày bắt đầu phải trước ngày kết thúc.' }
-  if (isActive == null) return { error: 'Trạng thái combo không hợp lệ.' }
-  return {
-    value: {
-      name, hotelId, roomId, flightId, saving, maxSlots, description, image, validFrom, validTo,
-      priceOverride: priceOverride == null || priceOverride === '' ? null : Number(priceOverride),
-      isActive,
-    },
-  }
-}
-
-const comboRowView = (row) => comboOut(row,
-  db.prepare('SELECT * FROM hotels WHERE id = ?').get(row.hotel_id),
-  db.prepare('SELECT * FROM flights WHERE id = ?').get(row.flight_id))
-
-adminRouter.post('/combos', (req, res) => {
-  const r = comboPayload(req.body || {})
-  if (r.error) return bad(res, r.error)
-  const id = newId('combo')
-  db.prepare(`INSERT INTO combos (id, name, hotel_id, room_id, flight_id, saving, max_slots, price_override, description, image, valid_from, valid_to, is_active)
-              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-    .run(id, r.value.name, r.value.hotelId, r.value.roomId, r.value.flightId, r.value.saving, r.value.maxSlots, r.value.priceOverride,
-      r.value.description, r.value.image, r.value.validFrom, r.value.validTo, r.value.isActive ? 1 : 0)
-  audit(req, 'admin.combo.create', 'combo', id, r.value.name)
-  broadcastCatalogUpdated('combo', 'created', { id })
-  res.status(201).json({ ok: true, data: comboRowView(db.prepare('SELECT * FROM combos WHERE id = ?').get(id)) })
-})
-
-adminRouter.patch('/combos/:id', (req, res) => {
-  const cur = db.prepare('SELECT * FROM combos WHERE id = ?').get(req.params.id)
-  if (!cur) return bad(res, 'Không tìm thấy combo.', 404)
-  const r = comboPayload(req.body || {}, cur)
-  if (r.error) return bad(res, r.error)
-  db.prepare(`UPDATE combos SET name=?, hotel_id=?, room_id=?, flight_id=?, saving=?, max_slots=?, price_override=?, description=?, image=?,
-              valid_from=?, valid_to=?, is_active=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?`)
-    .run(r.value.name, r.value.hotelId, r.value.roomId, r.value.flightId, r.value.saving, r.value.maxSlots, r.value.priceOverride,
-      r.value.description, r.value.image, r.value.validFrom, r.value.validTo, r.value.isActive ? 1 : 0, cur.id)
-  audit(req, 'admin.combo.update', 'combo', cur.id, r.value.name)
-  broadcastCatalogUpdated('combo', 'updated', { id: cur.id })
-  ok(res, comboRowView(db.prepare('SELECT * FROM combos WHERE id = ?').get(cur.id)))
-})
-
-adminRouter.delete('/combos/:id', (req, res) => {
-  const cur = db.prepare('SELECT * FROM combos WHERE id = ?').get(req.params.id)
-  if (!cur) return bad(res, 'Không tìm thấy combo.', 404)
-  db.prepare("UPDATE combos SET is_active = 0, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?").run(cur.id)
-  audit(req, 'admin.combo.delete', 'combo', cur.id, cur.name)
-  ok(res, { id: cur.id, isActive: false })
-})
-
 /* ------------------------------------------------------------ promotions */
 const COLORS = ['blue', 'orange', 'green', 'purple', 'red']
-const SERVICES = ['all', 'flight', 'hotel', 'combo']
+const SERVICES = ['all', 'hotel']
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
 adminRouter.get('/promotions', (req, res) => ok(res, listPromotions(true)))
@@ -1256,7 +1033,7 @@ function promoPayload(b, cur) {
   const color = txt(b.color ?? cur?.color, 10) || 'blue'
   let appliesTo = (Array.isArray(b.appliesTo) ? b.appliesTo : String(b.applies_to ?? cur?.applies_to ?? '').split(','))
     .map((s) => String(s).trim()).filter(Boolean)
-  if (appliesTo.includes('all')) appliesTo = ['flight', 'hotel', 'combo']
+  if (appliesTo.includes('all')) appliesTo = ['hotel']
   const activeFrom = b.activeFrom === undefined ? (cur?.active_from ?? null) : (b.activeFrom || null)
   const activeTo = b.activeTo === undefined ? (cur?.active_to ?? null) : (b.activeTo || null)
   const usageLimit = b.usageLimit === undefined ? (cur?.usage_limit ?? null) : b.usageLimit
@@ -1268,7 +1045,7 @@ function promoPayload(b, cur) {
   if (!Number.isFinite(rate) || rate < 0 || (discountType === 'percent' && rate > 1))
     return { error: 'Tỷ lệ giảm phải trong khoảng 0–1 (vd: 0.12 = 12%).' }
   if (!appliesTo.length || !appliesTo.every((s) => SERVICES.includes(s)))
-    return { error: `Áp dụng phải là tập con của [flight, hotel, combo].` }
+    return { error: 'Áp dụng chỉ hỗ trợ dịch vụ Khách sạn (hotel).' }
   if (!COLORS.includes(color)) return { error: `Màu phải là một trong: ${COLORS.join(', ')}.` }
   if ((activeFrom && !DATE_RE.test(activeFrom)) || (activeTo && !DATE_RE.test(activeTo)))
     return { error: 'Ngày phải dạng YYYY-MM-DD.' }
@@ -1372,14 +1149,7 @@ adminRouter.get('/reports/revenue/export', async (req, res) => {
     `).all(...args)
 
     const SERVICE_LABELS = {
-      flight: 'Vé máy bay',
       hotel: 'Khách sạn',
-      combo: 'Combo du lịch',
-      activity: 'Vui chơi & Trải nghiệm',
-      car: 'Đưa đón sân bay',
-      bus: 'Xe khách',
-      train: 'Tàu hỏa',
-      insurance: 'Bảo hiểm du lịch',
     }
 
     const validPaidRows = rows.filter(
@@ -1656,61 +1426,7 @@ adminRouter.patch('/users/:id/role', (req, res) => {
   })
 })
 
-/* ---------------------------------------------------- extra-services (Admin) */
-adminRouter.get('/extra-services', (req, res) => {
-  const category = req.query.category ? String(req.query.category).trim() : null
-  const rows = listExtraServices(category)
-  ok(res, rows.map((r) => ({
-    ...r,
-    isActive: !!r.is_active,
-    metadata: typeof r.metadata_json === 'string' ? JSON.parse(r.metadata_json || '{}') : (r.metadata_json || {}),
-  })))
-})
-
-adminRouter.post('/extra-services', (req, res) => {
-  const category = txt(req.body?.category, 30, 2)
-  const name = txt(req.body?.name, 120, 2)
-  const price = int(req.body?.price, 0, 1e9)
-  if (!category || !name || price == null) return bad(res, 'Thiếu thông tin dịch vụ mở rộng (category, name, price).')
-
-  const id = req.body?.id ? String(req.body.id).trim() : newId(category.slice(0, 3))
-  const description = txt(req.body?.description, 500, 0) || ''
-  const metadata = typeof req.body?.metadata === 'object' ? req.body.metadata : {}
-
-  const created = createExtraService({ id, category, name, description, price, metadata })
-  audit(req, 'admin.extra_service.create', 'extra_service', id, `${name} (${price}đ)`)
-  broadcastCatalogUpdated('extra_service', 'created', created)
-  res.status(201).json({ ok: true, data: created })
-})
-
-adminRouter.patch('/extra-services/:id', (req, res) => {
-  const id = String(req.params.id)
-  const cur = getExtraService(id)
-  if (!cur) return bad(res, 'Dịch vụ không tồn tại.', 404)
-
-  const updated = updateExtraService(id, {
-    category: req.body?.category ? txt(req.body.category, 30, 2) : undefined,
-    name: req.body?.name ? txt(req.body.name, 120, 2) : undefined,
-    description: req.body?.description !== undefined ? txt(req.body.description, 500, 0) : undefined,
-    price: req.body?.price !== undefined ? int(req.body.price, 0, 1e9) : undefined,
-    metadata: typeof req.body?.metadata === 'object' ? req.body.metadata : undefined,
-    isActive: req.body?.isActive !== undefined ? bool(req.body.isActive) : undefined,
-  })
-  audit(req, 'admin.extra_service.update', 'extra_service', id, `Updated`)
-  broadcastCatalogUpdated('extra_service', 'updated', updated)
-  ok(res, updated)
-})
-
-adminRouter.delete('/extra-services/:id', (req, res) => {
-  const id = String(req.params.id)
-  const cur = getExtraService(id)
-  if (!cur) return bad(res, 'Dịch vụ không tồn tại.', 404)
-
-  deleteExtraService(id)
-  audit(req, 'admin.extra_service.delete', 'extra_service', id, `Soft deleted`)
-  broadcastCatalogUpdated('extra_service', 'deleted', { id })
-  ok(res, { id, deleted: true })
-})
+// Hotel-only admin routes ready
 
 
 

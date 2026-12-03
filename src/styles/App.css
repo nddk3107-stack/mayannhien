@@ -11514,6 +11514,38 @@ html[data-theme="dark"] .tvlk-search-card input {
   color: #F8FAFC !important;
 }
 
+/* Giữ chữ tối rõ nét bên trong thanh tìm kiếm nền trắng .tvl-joined-bar */
+html[data-theme="dark"] .search-card .tvl-joined-bar input,
+html[data-theme="dark"] .search-card .tvl-joined-bar .tvl-single-input,
+html[data-theme="dark"] .search-card .tvl-joined-bar .tvl-dates-inline input[type="date"],
+html[data-theme="dark"] .search-card .tvl-joined-bar .tvl-guests-trigger {
+  color: #0F172A !important;
+  color-scheme: light;
+}
+
+/* Thẻ phòng ở trang Chọn hạng phòng trong Dark Mode */
+[data-theme="dark"] .room-card {
+  background: var(--bg-surface, #0f172a);
+  border-color: rgba(148, 163, 184, 0.22);
+  color: #f8fafc;
+}
+[data-theme="dark"] .room-card-head h3 {
+  color: #f8fafc;
+}
+[data-theme="dark"] .room-beds,
+[data-theme="dark"] .room-capacity {
+  color: #94a3b8;
+}
+[data-theme="dark"] .room-amenity-chips li {
+  background: rgba(30, 41, 59, 0.85);
+  border-color: rgba(148, 163, 184, 0.22);
+  color: #cbd5e1;
+}
+[data-theme="dark"] .room-amenity-chips li.more {
+  background: transparent;
+  color: #94a3b8;
+}
+
 /* BUG-MINOR-01: Facebook icon visible in Light Mode */
 .facebook-icon-path {
   fill: #1877F2 !important;
