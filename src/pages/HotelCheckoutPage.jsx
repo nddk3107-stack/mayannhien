@@ -1,11 +1,12 @@
+// src/pages/HotelCheckoutPage.jsx — Trang XÁC NHẬN ĐẶT PHÒNG (Đúng bố cục 2 cột mẫu Vinh Hotel)
 import React, { useState, useEffect, useRef } from 'react'
 import {
   AlertCircle,
   ArrowLeft,
-  ArrowRight,
   BedDouble,
   Check,
   Clock,
+  MapPin,
   Maximize2,
   Star,
   Users,
@@ -23,9 +24,10 @@ export function useHotelStay({ hotel, room, dates, session, traveler, onInvalid,
   const [adults, setAdults] = useState(2)
   const [children, setChildren] = useState(0)
   const [roomsCount, setRoomsCount] = useState(1)
+  const [address, setAddress] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
   const [voucherInput, setVoucherInput] = useState('')
-  const [voucher, setVoucher] = useState({ status: 'idle' }) // idle | checking | applied | error
+  const [voucher, setVoucher] = useState({ status: 'idle' })
   const [method, setMethod] = useState('sepay')
   const [paying, setPaying] = useState(false)
   const payTimer = useRef(null)
@@ -181,12 +183,13 @@ export function useHotelStay({ hotel, room, dates, session, traveler, onInvalid,
       }
       payIdemRef.current = null
       onPay(res.data.booking)
-    }, 600)
+    }, 500)
   }
 
   return {
     checkin, setCheckin, checkout, setCheckout,
     adults, setAdults, children, setChildren, roomsCount, setRoomsCount,
+    address, setAddress,
     fieldErrors, validateTraveler,
     voucherInput, setVoucherInput, voucher, applyVoucher, clearVoucher,
     method, setMethod, methodLabel, paying, handlePayment,
@@ -195,176 +198,321 @@ export function useHotelStay({ hotel, room, dates, session, traveler, onInvalid,
   }
 }
 
-export default function HotelCheckoutPage({ selection, dates, session, traveler, setTraveler, onBack, onInvalid, onRequireLogin, onPay }) {
+export default function HotelCheckoutPage({
+  selection,
+  dates,
+  session,
+  traveler,
+  setTraveler,
+  onBack,
+  onHome,
+  onInvalid,
+  onRequireLogin,
+  onPay,
+}) {
   const { hotel, room } = selection || {}
   const stay = useHotelStay({ hotel, room, dates, session, traveler, onInvalid, onRequireLogin, onPay })
   const {
     checkin, setCheckin, checkout, setCheckout,
     adults, setAdults, children, setChildren, roomsCount, setRoomsCount,
+    address, setAddress,
     fieldErrors, voucherInput, setVoucherInput, voucher, applyVoucher, clearVoucher,
-    method, setMethod, methodLabel, paying, handlePayment,
+    method, setMethod, paying, handlePayment,
     nights, dateError, capacityError, maxAdults, maxChildren,
     subtotal, discount, total,
   } = stay
+
+  const [showAmenities, setShowAmenities] = useState(false)
   const adultOptions = Array.from({ length: Math.max(maxAdults, 1) }, (_, i) => i + 1).filter((n) => n <= 9)
   const childOptions = Array.from({ length: maxChildren + 1 }, (_, i) => i).filter((n) => n <= 9)
   const safeNights = Math.max(nights, 0)
+  const availableCount = Math.max(1, Number(room?.quantity || 5))
 
   if (!hotel || !room) {
     return (
-      <section className="page container hotel-checkout">
-        <button className="back-btn" onClick={onBack}>
-          <ArrowLeft size={16} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Quay lại
+      <section className="vh-container" style={{ paddingTop: 32 }}>
+        <button type="button" className="back-btn" onClick={onBack}>
+          <ArrowLeft size={16} strokeWidth={1.8} /> Quay Lại
         </button>
-        <p className="muted">Không có thông tin phòng được chọn.</p>
+        <p style={{ color: 'var(--text-muted)' }}>Không có thông tin phòng được chọn.</p>
       </section>
     )
   }
 
   return (
-    <section className="page container hotel-checkout">
-      <div className="hotel-checkout-layout">
-        <div className="checkout-main">
-          <button className="back-btn" onClick={onBack}>
-            <ArrowLeft size={16} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Chọn lại phòng
-          </button>
-          <h1>Thanh toán đặt phòng</h1>
-          <p className="muted">Kiểm tra thông tin phòng, nhập voucher và hoàn tất đặt chỗ.</p>
+    <section className="vh-container" style={{ paddingTop: 4 }}>
+      {/* Tiêu đề & Breadcrumb chuẩn ảnh mẫu */}
+      <div className="vh-page-header">
+        <h1>XÁC NHẬN ĐẶT PHÒNG</h1>
+        <nav className="vh-breadcrumb" aria-label="Breadcrumb">
+          <button type="button" onClick={() => (onHome ? onHome() : onBack())}>TRANG CHỦ</button>
+          <span>&gt;</span>
+          <button type="button" onClick={onBack}>PHÒNG</button>
+          <span>&gt;</span>
+          <span className="current">XÁC NHẬN</span>
+        </nav>
+      </div>
 
-          <div className="traveler-card">
-            <h3>Phòng đã chọn</h3>
+      {/* Bố cục 2 cột chuẩn ảnh mẫu: Trái (Ảnh phòng + Tên + Giá) · Phải (CHI TIẾT PHÒNG ĐẶT) */}
+      <div className="vh-confirm-grid">
+        {/* CỘT TRÁI: THẺ ẢNH & THÔNG TIN PHÒNG */}
+        <div className="vh-confirm-left-card">
+          <div className="vh-confirm-photo">
             <RoomGallery hotel={hotel} room={room} />
-            <div className="room-review-head">
-              <div>
-                <h4>{room.name}</h4>
-                <p className="muted">{hotel.name} · {hotel.location}</p>
+          </div>
+
+          <h2 className="vh-confirm-room-title">{room.name}</h2>
+          <p className="vh-confirm-room-price">
+            {new Intl.NumberFormat('vi-VN').format(room.price)} vnđ <span style={{ fontSize: 13.5, fontWeight: 400, color: 'var(--text-muted)' }}>/ đêm</span>
+          </p>
+
+          <p style={{ margin: '0 0 14px', fontSize: 14, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <MapPin size={14} color="#2ec1ac" />
+            <span>{hotel.name} · {hotel.location}</span>
+            <span className="vh-stars" style={{ marginLeft: 'auto' }}>
+              {Array.from({ length: Number(hotel.stars) || 5 }).map((_, idx) => (
+                <Star key={idx} size={13} fill="#f59e0b" color="#f59e0b" />
+              ))}
+              <span className="vh-stars-score">{hotel.rating}/10</span>
+            </span>
+          </p>
+
+          <div className="vh-pills" style={{ marginBottom: 14 }}>
+            <span className="vh-pill"><BedDouble size={13} /> {room.bedType}</span>
+            {room.sizeSqm ? <span className="vh-pill"><Maximize2 size={13} /> {room.sizeSqm} m²</span> : null}
+            <span className="vh-pill"><Users size={13} /> Tối đa {room.maxAdults} người lớn{room.maxChildren > 0 ? ` + ${room.maxChildren} trẻ em` : ''}</span>
+            <span className="vh-pill"><Clock size={13} /> {room.checkinTime} - {room.checkoutTime}</span>
+            {room.breakfast && <span className="badge ok">Bữa sáng</span>}
+            {room.freeCancellation && <span className="badge ok">Miễn phí hủy</span>}
+          </div>
+
+          <button
+            type="button"
+            className="vh-btn-outline"
+            style={{ fontSize: 13, padding: '6px 12px' }}
+            onClick={() => setShowAmenities((v) => !v)}
+          >
+            {showAmenities ? 'Ẩn tiện nghi phòng' : 'Xem chi tiết tiện nghi trong phòng'}
+          </button>
+
+          {showAmenities && (
+            <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--border-subtle)' }}>
+              <AmenityGroups amenities={room.amenities} />
+            </div>
+          )}
+        </div>
+
+        {/* CỘT PHẢI: CHI TIẾT PHÒNG ĐẶT */}
+        <div className="vh-confirm-right-card">
+          <h2>CHI TIẾT PHÒNG ĐẶT</h2>
+
+          <SavedPassengerQuickPicker
+            session={session}
+            onSelect={(p) => {
+              setTraveler((prev) => ({
+                ...prev,
+                name: p.full_name || prev.name,
+                phone: p.phone || prev.phone,
+              }))
+            }}
+          />
+
+          {/* Tên + Số Điện Thoại */}
+          <div className="vh-form-row-2">
+            <div className="vh-field">
+              <label htmlFor="vh-book-name">Tên</label>
+              <input
+                id="vh-book-name"
+                value={traveler.name}
+                maxLength={60}
+                autoComplete="name"
+                placeholder="Nguyễn Quang Huy"
+                onChange={(e) => setTraveler({ ...traveler, name: e.target.value })}
+              />
+              {fieldErrors.name && <em className="field-error">{fieldErrors.name}</em>}
+            </div>
+
+            <div className="vh-field">
+              <label htmlFor="vh-book-phone">Số Điện Thoại</label>
+              <input
+                id="vh-book-phone"
+                value={traveler.phone}
+                maxLength={15}
+                inputMode="tel"
+                autoComplete="tel"
+                placeholder="0888131067"
+                onChange={(e) => setTraveler({ ...traveler, phone: e.target.value })}
+              />
+              {fieldErrors.phone && <em className="field-error">{fieldErrors.phone}</em>}
+            </div>
+          </div>
+
+          {/* Email */}
+          <div className="vh-form-row-1">
+            <div className="vh-field">
+              <label htmlFor="vh-book-email">Email nhận xác nhận</label>
+              <input
+                id="vh-book-email"
+                type="email"
+                value={traveler.email}
+                maxLength={80}
+                autoComplete="email"
+                placeholder="khachhang@email.com"
+                onChange={(e) => setTraveler({ ...traveler, email: e.target.value })}
+              />
+              {fieldErrors.email && <em className="field-error">{fieldErrors.email}</em>}
+            </div>
+          </div>
+
+          {/* Địa Chỉ */}
+          <div className="vh-form-row-1">
+            <div className="vh-field">
+              <label htmlFor="vh-book-address">Địa Chỉ</label>
+              <textarea
+                id="vh-book-address"
+                rows={2}
+                value={address}
+                maxLength={160}
+                placeholder="VD: Quận Hải Châu - TP. Đà Nẵng"
+                onChange={(e) => setAddress(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {/* Ngày Nhận Phòng + Ngày Trả Phòng */}
+          <div className="vh-form-row-2">
+            <div className="vh-field">
+              <label htmlFor="vh-book-checkin">Ngày Nhận Phòng</label>
+              <input
+                id="vh-book-checkin"
+                type="date"
+                min={todayISO}
+                value={checkin}
+                onChange={(e) => setCheckin(e.target.value)}
+              />
+            </div>
+
+            <div className="vh-field">
+              <label htmlFor="vh-book-checkout">Ngày Trả Phòng</label>
+              <input
+                id="vh-book-checkout"
+                type="date"
+                min={checkin || todayISO}
+                value={checkout}
+                onChange={(e) => setCheckout(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {/* Số phòng, Người lớn, Trẻ em */}
+          <div className="vh-form-row-3">
+            <div className="vh-field">
+              <label htmlFor="vh-book-rooms">Số Phòng</label>
+              <select id="vh-book-rooms" value={roomsCount} onChange={(e) => setRoomsCount(Number(e.target.value))}>
+                {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n} phòng</option>)}
+              </select>
+            </div>
+            <div className="vh-field">
+              <label htmlFor="vh-book-adults">Người Lớn</label>
+              <select id="vh-book-adults" value={adults} onChange={(e) => setAdults(Number(e.target.value))}>
+                {adultOptions.map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+            </div>
+            <div className="vh-field">
+              <label htmlFor="vh-book-children">Trẻ Em</label>
+              <select id="vh-book-children" value={children} onChange={(e) => setChildren(Number(e.target.value))}>
+                {childOptions.map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+            </div>
+          </div>
+
+          {dateError && (
+            <p className="field-error" role="alert" style={{ marginBottom: 10 }}>
+              <AlertCircle size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} /> {dateError}
+            </p>
+          )}
+          {capacityError && (
+            <p className="field-error" role="alert" style={{ marginBottom: 10 }}>
+              <AlertCircle size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} /> {capacityError}
+            </p>
+          )}
+
+          {/* Mã giảm giá */}
+          <div className="vh-form-row-1" style={{ marginTop: 6 }}>
+            <div className="vh-field">
+              <label htmlFor="vh-book-voucher">Mã Ưu Đãi / Voucher (tùy chọn)</label>
+              <div className="voucher-input-row">
+                <input
+                  id="vh-book-voucher"
+                  className="voucher-input"
+                  value={voucherInput}
+                  maxLength={24}
+                  placeholder="VD: SALECUOITUAN, MAYANMOI..."
+                  onChange={(e) => setVoucherInput(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); applyVoucher() } }}
+                />
+                <button
+                  type="button"
+                  className="vh-btn-outline"
+                  style={{ minHeight: 42, padding: '0 14px' }}
+                  onClick={applyVoucher}
+                  disabled={voucher.status === 'checking'}
+                >
+                  {voucher.status === 'checking' ? '...' : 'Áp Dụng'}
+                </button>
               </div>
-              <div className="room-review-rating">
-                <b>{hotel.rating}</b>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-                  {Array.from({ length: Number(hotel.stars) || 4 }).map((_, idx) => (
-                    <Star key={idx} size={13} strokeWidth={1.8} fill="currentColor" />
-                  ))}
-                </span>
-              </div>
-            </div>
-            <div className="room-specs">
-              <span><BedDouble size={15} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 4 }} /> {room.bedType}</span>
-              {room.sizeSqm ? <span><Maximize2 size={14} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 4 }} /> {room.sizeSqm} m²</span> : null}
-              <span><Users size={15} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Tối đa {room.maxAdults} người lớn{room.maxChildren > 0 ? ` + ${room.maxChildren} trẻ em` : ''}</span>
-              <span><Clock size={14} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Nhận từ {room.checkinTime} · Trả trước {room.checkoutTime}</span>
-            </div>
-            <div className="room-conditions">
-              {room.breakfast && <span className="badge ok">Ăn sáng kèm phòng</span>}
-              {room.freeCancellation && <span className="badge ok">Hoàn hủy miễn phí</span>}
-            </div>
-            <div className="stay-grid">
-              <label className="field"><span>Nhận phòng</span><input type="date" value={checkin} min={todayISO} onChange={(event) => setCheckin(event.target.value)} /></label>
-              <label className="field"><span>Trả phòng</span><input type="date" value={checkout} onChange={(event) => setCheckout(event.target.value)} /></label>
-              <label className="field"><span>Số phòng</span><select value={roomsCount} onChange={(event) => setRoomsCount(Number(event.target.value))}>{[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
-              <label className="field"><span>Người lớn</span><select value={adults} onChange={(event) => setAdults(Number(event.target.value))}>{adultOptions.map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
-              <label className="field"><span>Trẻ em</span><select value={children} onChange={(event) => setChildren(Number(event.target.value))}>{childOptions.map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
-            </div>
-            {dateError && <p className="field-error" role="alert"><AlertCircle size={14} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 4 }} /> {dateError}</p>}
-            {capacityError && <p className="field-error" role="alert"><AlertCircle size={14} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 4 }} /> {capacityError}</p>}
-            <div className="room-price-line">
-              <span>{formatCurrency(room.price)} × {safeNights} đêm × {roomsCount} phòng</span>
-              <b>{formatCurrency(subtotal)}</b>
+              {voucher.status === 'error' && (
+                <p className="voucher-status error" role="alert" style={{ margin: '4px 0 0' }}>
+                  <AlertCircle size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} /> {voucher.error}
+                </p>
+              )}
+              {voucher.status === 'applied' && (
+                <div className="voucher-applied" role="status" style={{ marginTop: 6 }}>
+                  <div>
+                    <b><Check size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} /> {voucher.data.code}</b>
+                    <small style={{ marginLeft: 6 }}>Giảm {formatCurrency(discount)}</small>
+                  </div>
+                  <button type="button" className="voucher-clear" onClick={clearVoucher}>Gỡ mã</button>
+                </div>
+              )}
             </div>
           </div>
 
-          <div className="traveler-card">
-            <h3>Phòng có gì? Tiện nghi trong phòng</h3>
-            <AmenityGroups amenities={room.amenities} />
-          </div>
-
-          <div className="traveler-card">
-            <h3>Thông tin khách lưu trú</h3>
-            <SavedPassengerQuickPicker
-              session={session}
-              onSelect={(p) => {
-                setTraveler((prev) => ({
-                  ...prev,
-                  name: p.full_name || prev.name,
-                  phone: p.phone || prev.phone,
-                }))
-              }}
-            />
-            <div className="form-grid checkout-form">
-              <label className="field"><span>Họ tên</span>
-                <input value={traveler.name} maxLength={60} autoComplete="name" placeholder="VD: Họ và tên" onChange={(event) => setTraveler({ ...traveler, name: event.target.value })} />
-                {fieldErrors.name && <em className="field-error">{fieldErrors.name}</em>}
-              </label>
-              <label className="field"><span>Số điện thoại</span>
-                <input value={traveler.phone} maxLength={15} inputMode="tel" autoComplete="tel" placeholder="VD: 0912 345 678" onChange={(event) => setTraveler({ ...traveler, phone: event.target.value })} />
-                {fieldErrors.phone && <em className="field-error">{fieldErrors.phone}</em>}
-              </label>
-              <label className="field wide"><span>Email</span>
-                <input type="email" value={traveler.email} maxLength={80} autoComplete="email" placeholder="ban@email.com" onChange={(event) => setTraveler({ ...traveler, email: event.target.value })} />
-                {fieldErrors.email && <em className="field-error">{fieldErrors.email}</em>}
-              </label>
-            </div>
-          </div>
-
-          <div className="traveler-card">
-            <h3>Phương thức thanh toán</h3>
+          {/* Phương thức thanh toán */}
+          <div className="vh-form-row-1">
+            <label style={{ display: 'block', fontSize: 13.5, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 8 }}>
+              Phương Thức Thanh Toán
+            </label>
             <PaymentMethodSelector method={method} setMethod={setMethod} session={session} totalAmount={total} />
           </div>
-        </div>
-        <aside className="booking-summary">
-          <h3>Tóm tắt thanh toán</h3>
-          <div className="summary-item"><span>Khách sạn</span><b>{hotel.name}</b></div>
-          <div className="summary-name">{room.name}</div>
-          <div className="summary-item"><span>Giá phòng/đêm</span><b>{formatCurrency(room.price)}</b></div>
-          <div className="summary-item"><span>Số đêm</span><b>{safeNights} đêm</b></div>
-          <div className="summary-item"><span>Số phòng</span><b>{roomsCount}</b></div>
-          <div className="summary-item"><span>Nhận / Trả</span><b>{checkin} <ArrowRight size={13} strokeWidth={1.8} style={{ verticalAlign: 'middle' }} /> {checkout}</b></div>
-          <div className="summary-item"><span>Tiền phòng</span><b>{formatCurrency(subtotal)}</b></div>
 
-          <div className="voucher-box">
-            <h4>Mã giảm giá / Voucher</h4>
-            <div className="voucher-input-row">
-              <input
-                className="voucher-input"
-                value={voucherInput}
-                maxLength={24}
-                placeholder="Nhập mã voucher của bạn"
-                aria-label="Nhập mã voucher của bạn"
-                onChange={(event) => setVoucherInput(event.target.value)}
-                onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); applyVoucher() } }}
-              />
-              <button type="button" className="voucher-apply" onClick={applyVoucher} disabled={voucher.status === 'checking'}>
-                {voucher.status === 'checking' ? 'Đang kiểm tra…' : 'Áp dụng'}
-              </button>
+          {/* Khối Tóm Tắt Đúng Định Dạng Ảnh Mẫu */}
+          <div className="vh-confirm-summary-lines">
+            <div>Số Phòng Trống: <b>{availableCount}</b></div>
+            <div>Số ngày Đặt: <b>{safeNights}</b> ({roomsCount} phòng × {formatCurrency(room.price)}/đêm)</div>
+            {discount > 0 && (
+              <div style={{ color: '#1f8a7a' }}>Giảm giá voucher: <b>-{formatCurrency(discount)}</b></div>
+            )}
+            <div className="total-line">
+              Tổng số tiền phải trả: {new Intl.NumberFormat('vi-VN').format(total)} vnđ
             </div>
-            {voucher.status === 'checking' && <p className="voucher-status muted">Đang kiểm tra mã voucher…</p>}
-            {voucher.status === 'error' && (
-              <p className="voucher-status error" role="alert">
-                <AlertCircle size={14} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 4 }} /> {voucher.error}
-              </p>
-            )}
-            {voucher.status === 'applied' && (
-              <div className="voucher-applied" role="status">
-                <div>
-                  <b><Check size={14} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 4 }} /> {voucher.data.code}</b>
-                  <span>{voucher.data.description}</span>
-                  <small>Giảm {Math.round(voucher.data.rate * 100)}% cho đơn này</small>
-                </div>
-                <button type="button" className="voucher-clear" onClick={clearVoucher}>Đổi mã</button>
-              </div>
-            )}
-            {voucher.status === 'idle' && <p className="voucher-hint muted">Nhập mã rồi bấm “Áp dụng” (hoặc Enter) để kiểm tra điều kiện.</p>}
           </div>
 
-          <div className="summary-item"><span>Giảm giá voucher</span><b className="discount-value">{discount > 0 ? `-${formatCurrency(discount)}` : formatCurrency(0)}</b></div>
-          <div className="summary-item"><span>Thanh toán</span><b>{methodLabel}</b></div>
-          <div className="summary-total"><span>Tổng thanh toán</span><strong>{formatCurrency(total)}</strong></div>
-          <button className="pay-btn" onClick={handlePayment} disabled={paying}>
-            {paying ? 'Đang xử lý thanh toán…' : 'Xác nhận và thanh toán'}
+          <button
+            type="button"
+            className="vh-confirm-submit-btn"
+            onClick={handlePayment}
+            disabled={paying}
+          >
+            {paying ? 'Đang Xử Lý Đặt Phòng…' : 'Đặt Ngay'}
           </button>
-          {!session && <small className="pay-hint">Bạn cần đăng nhập để hoàn tất đặt chỗ.</small>}
-          <small>Thanh toán an toàn với xác thực hai lớp và bảo mật chuẩn SSL.</small>
-        </aside>
+
+          {!session && (
+            <p style={{ margin: '10px 0 0', textAlign: 'center', fontSize: 13, color: 'var(--text-muted)' }}>
+              Bạn cần đăng nhập để hoàn tất xác nhận đặt phòng.
+            </p>
+          )}
+        </div>
       </div>
     </section>
   )

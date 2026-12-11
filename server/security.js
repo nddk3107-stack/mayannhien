@@ -13,11 +13,13 @@ const CSP_DIRECTIVES = [
   "object-src 'none'",
   // Vite build dùng module script ngoài -> không cần 'unsafe-inline' cho script.
   "script-src 'self'",
-  // CSS inline trong <style> của React + style attributes -> cần 'unsafe-inline' cho style.
-  "style-src 'self' 'unsafe-inline'",
+  // CSS inline trong <style> của React + style attributes + Google Fonts -> cần cho phép.
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   // Ảnh từ CDN bên ngoài (ảnh khách sạn/đại lý) và data: avatar.
   "img-src 'self' data: https: blob:",
-  "font-src 'self' data:",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  // Cho phép nhúng Google Maps trong modal bản đồ và trang liên hệ.
+  "frame-src 'self' https://www.google.com https://maps.google.com",
   // Kết nối tới API cùng origin + WebSocket realtime (ws/wss).
   "connect-src 'self' ws: wss: https:",
   "media-src 'self' https: blob: mediastream:",

@@ -1305,3 +1305,244 @@ html[data-theme="dark"] .admin-shell code, :root:not([data-theme="light"]) .admi
     max-width: 100%;
   }
 }
+
+/* ==========================================================================
+   VINHHOTEL RUSTIC BOOTSTRAP 5 ADMIN OVERRIDE (Mộc mạc · Dễ nhìn · Rõ ràng)
+   Topbar & Sidebar tối #212529 · Active Blue #0d6efd · Main #f8f9fa · Cards #ffffff
+   ========================================================================== */
+:root,
+[data-theme="light"] {
+  --adm-bg: #f8f9fa;
+  --adm-surface: #ffffff;
+  --adm-panel: #ffffff;
+  --adm-panel-hover: #f1f3f5;
+  --adm-sidebar: #212529;
+  --adm-border: #dee2e6;
+  --adm-border-subtle: #e9ecef;
+  --adm-border-focus: #0d6efd;
+  --adm-text: #212529;
+  --adm-text-secondary: #495057;
+  --adm-text-muted: #6c757d;
+  --adm-table-th: #212529;
+  --adm-table-hover: #f8f9fa;
+  --adm-primary-start: #0d6efd;
+  --adm-primary-end: #0b5ed7;
+  --adm-primary-text: #ffffff;
+  --adm-shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.05);
+  --adm-shadow-md: 0 2px 8px rgba(0, 0, 0, 0.06);
+  --adm-shadow-lg: 0 6px 20px rgba(0, 0, 0, 0.09);
+  --adm-radius-sm: 4px;
+  --adm-radius-md: 6px;
+  --adm-radius-lg: 6px;
+}
+
+.admin-shell {
+  background: var(--adm-bg) !important;
+  color: var(--adm-text) !important;
+  font-family: var(--font-sans, 'Be Vietnam Pro', system-ui, sans-serif) !important;
+}
+
+/* Solid Dark Charcoal Sidebar (#212529) exactly like VinhHotel ADMIN */
+.admin-sidebar {
+  width: 230px !important;
+  flex: 0 0 230px !important;
+  background: #212529 !important;
+  border-right: 1px solid #343a40 !important;
+  box-shadow: none !important;
+  padding: 18px 14px !important;
+}
+
+.admin-brand {
+  padding: 4px 8px 14px !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important;
+}
+
+.admin-brand .admin-brand-mark {
+  filter: none !important;
+  color: #ffffff !important;
+}
+
+.admin-brand b {
+  color: #ffffff !important;
+  font-family: var(--font-brand, Georgia, serif) !important;
+  font-size: 18px !important;
+}
+
+.admin-brand small {
+  color: #adb5bd !important;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 11px !important;
+}
+
+.admin-nav button {
+  color: #e9ecef !important;
+  border-radius: 5px !important;
+  padding: 9px 12px !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  border: 0 !important;
+}
+
+.admin-nav button:hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #ffffff !important;
+  transform: none !important;
+}
+
+.admin-nav button.active {
+  background: #0d6efd !important;
+  color: #ffffff !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+}
+
+.admin-sidebar-foot {
+  border-top: 1px solid rgba(255, 255, 255, 0.12) !important;
+}
+
+.admin-sidebar-foot button {
+  background: #ffffff !important;
+  color: #212529 !important;
+  border: 1px solid #ffffff !important;
+  border-radius: 4px !important;
+  font-weight: 600 !important;
+  padding: 8px 12px !important;
+}
+
+.admin-sidebar-foot button.ghost {
+  background: transparent !important;
+  color: #dee2e6 !important;
+  border: 1px solid rgba(255, 255, 255, 0.25) !important;
+}
+
+.admin-sidebar-foot button:hover {
+  opacity: 0.9;
+}
+
+/* Solid Dark Charcoal Topbar (#212529) */
+.admin-topbar {
+  background: #212529 !important;
+  border-bottom: 1px solid #343a40 !important;
+  backdrop-filter: none !important;
+  padding: 14px 26px !important;
+}
+
+.admin-topbar h2 {
+  color: #ffffff !important;
+  font-size: 18px !important;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.admin-theme-btn,
+.admin-chip {
+  background: #ffffff !important;
+  color: #212529 !important;
+  border: 1px solid #dee2e6 !important;
+  border-radius: 4px !important;
+  box-shadow: none !important;
+  padding: 5px 12px !important;
+}
+
+/* Main Content Area: Plain Flat White Bootstrap Cards on #f8f9fa */
+.admin-content {
+  padding: 24px 26px !important;
+}
+
+.admin-panel,
+.admin-stat,
+.admin-table-wrap,
+.admin-modal,
+.admin-login-card {
+  background: var(--adm-surface) !important;
+  border: 1px solid var(--adm-border) !important;
+  border-radius: 6px !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04) !important;
+  backdrop-filter: none !important;
+}
+
+.admin-stat {
+  padding: 20px 18px !important;
+}
+
+.admin-stat strong {
+  font-weight: 700 !important;
+}
+
+.admin-login-page {
+  background: #f8f9fa !important;
+}
+
+.admin-login-card::before {
+  background: #212529 !important;
+  height: 4px !important;
+}
+
+.admin-login-submit,
+.admin-section button.primary,
+.admin-toolbar button.primary,
+.admin-modal button.primary {
+  background: #0d6efd !important;
+  border: 1px solid #0d6efd !important;
+  color: #ffffff !important;
+  border-radius: 4px !important;
+  box-shadow: none !important;
+}
+
+.admin-login-submit:hover:not(:disabled),
+.admin-section button.primary:hover:not(:disabled),
+.admin-toolbar button.primary:hover:not(:disabled),
+.admin-modal button.primary:hover:not(:disabled) {
+  background: #0b5ed7 !important;
+  transform: none !important;
+  filter: none !important;
+}
+
+.admin-table thead th {
+  background: #212529 !important;
+  color: #ffffff !important;
+  font-weight: 600 !important;
+  border-bottom: 1px solid #212529 !important;
+}
+
+.admin-table tbody td {
+  border-bottom: 1px solid var(--adm-border-subtle) !important;
+  color: var(--adm-text) !important;
+}
+
+.admin-table tbody tr:hover {
+  background: var(--adm-table-hover) !important;
+}
+
+[data-theme="dark"] .admin-shell {
+  --adm-bg: #11161b;
+  --adm-surface: #1b222a;
+  --adm-panel: #1b222a;
+  --adm-border: #2c3642;
+  --adm-border-subtle: #252f3a;
+  --adm-text: #f1f5f9;
+  --adm-text-secondary: #cbd5e1;
+  --adm-text-muted: #94a3b8;
+  --adm-table-hover: rgba(255, 255, 255, 0.04);
+}
+
+/* Fix high-specificity light-mode sidebar brand contrast & primary panel buttons */
+[data-theme="light"] .admin-sidebar .admin-brand b,
+.admin-sidebar .admin-brand b {
+  color: #ffffff !important;
+}
+
+[data-theme="light"] .admin-sidebar .admin-brand small,
+.admin-sidebar .admin-brand small {
+  color: #adb5bd !important;
+}
+
+.admin-dashboard button.primary,
+.admin-panel button.primary {
+  background: #0d6efd !important;
+  border: 1px solid #0d6efd !important;
+  color: #ffffff !important;
+  border-radius: 4px !important;
+  box-shadow: none !important;
+}

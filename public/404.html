@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Mây An Nhiên Hotel — Đang chuyển hướng...</title>
+    <script>
+      (function () {
+        var l = window.location;
+        var path = (l.pathname || '').replace(/^\/+|\/+$/g, '');
+        var known = ['home', 'hotel', 'rooms', 'checkout-hotel', 'facilities', 'contact', 'about', 'bookings', 'profile', 'admin', 'ai-planner', 'staff/scanner'];
+        var target = 'home';
+        for (var i = 0; i < known.length; i++) {
+          if (path === known[i] || path.endsWith('/' + known[i])) {
+            target = known[i];
+            break;
+          }
+        }
+        var base = path.indexOf('/') !== -1 && known.indexOf(path) === -1 ? '/' + path.split('/')[0] + '/' : '/';
+        l.replace(l.protocol + '//' + l.host + base + '#/' + target + (l.search || ''));
+      })();
+    </script>
+  </head>
+  <body></body>
+</html>

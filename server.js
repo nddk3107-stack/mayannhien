@@ -75,11 +75,26 @@ app.use('/api', publicRouter)
 
 // Phục vụ bản build production (dist/) nếu có — dev dùng Vite ở cổng 5175.
 const distDir = path.join(ROOT, 'dist')
-if (fs.existsSync(distDir)) {
-  app.use(express.static(distDir))
-  app.use((req, res, next) => {
-    if (req.path.startsWith('/api')) return next()
-    res.sendFile(path.join(distDir, 'index.html'), (err) => (err ? next() : undefined))
+const distIndex = path.join(distDir, 'index.html')
+if (fs.existsSync(distDir) && fs.existsSync(distIndex)) {
+  app.use(express.static(distDir, { index: 'index.html' }))
+  // SPA fallback: mọi đường dẫn web (trừ /api, /uploads và file tĩnh có phần mở rộng không tồn tại) đều trả về index.html
+  app.get(/^\/(?!api(?:\/|$)|uploads(?:\/|$)).*/, (req, res, next) => {
+    const ext = path.extname(req.path || '')
+    if (ext && ext !== '.html' && ext !== '.htm' && ext !== '.php') {
+      return res.status(404).end()
+    }
+    return res.sendFile(distIndex, (err) => (err ? next() : undefined))
+  })
+} else {
+  app.get(/^\/(?!api(?:\/|$)|uploads(?:\/|$)).*/, (_req, res) => {
+    res.status(200).type('html').send(
+      '<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Mây An Nhiên Hotel</title></head>'
+      + '<body style="font-family:system-ui,sans-serif;padding:40px;max-width:600px;margin:auto;color:#1a1d20">'
+      + '<h1>Mây An Nhiên Hotel API đang hoạt động</h1>'
+      + '<p>Chưa tìm thấy bản build frontend (<code>dist/</code>). Hãy chạy <code>npm run build</code> rồi khởi động lại server, hoặc truy cập Vite Dev Server ở cổng 5175.</p>'
+      + '</body></html>',
+    )
   })
 }
 

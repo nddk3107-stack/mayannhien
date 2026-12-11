@@ -1,17 +1,17 @@
-// src/pages/HotelPage.jsx — Trang tìm kiếm & danh sách khách sạn
+// src/pages/HotelPage.jsx — Trang Danh sách Phòng & Khách sạn (Vinh Hotel Style)
 import { useContext, useEffect, useMemo, useState } from 'react'
-import { Building2, Navigation } from 'lucide-react'
+import { MapPin, Navigation, Star, MessageSquare } from 'lucide-react'
 import { CatalogCtx } from '../data/CatalogContext.js'
 import {
   calculateDistanceKm,
+  formatCurrency,
+  formatDistance,
   getHotelCoords,
 } from '../data/constants.js'
 import {
   EmptyResult,
   FilterPanel,
-  HotelCard,
   InteractiveMapModal,
-  PageHero,
   SearchSummary,
   SkeletonList,
 } from '../components/SharedUI.jsx'
@@ -23,13 +23,21 @@ const BASE_SORT_OPTIONS = [
   { id: 'rating-desc', label: 'Đánh giá cao nhất' },
 ]
 
-export function HotelPage({ onChoose, onOpenReviews, filters, setFilters, search, onClearSearch }) {
+export function HotelPage({
+  onChoose,
+  onQuickBook,
+  onOpenReviews,
+  onNavigate,
+  filters,
+  setFilters,
+  search,
+  onClearSearch,
+}) {
   const { catalog, catalogStatus } = useContext(CatalogCtx)
   const [sortBy, setSortBy] = useState('popular')
   const [isMapModalOpen, setIsMapModalOpen] = useState(false)
   const keyword = (search?.keyword || '').trim().toLowerCase()
 
-  // Tự động chuyển xếp theo khoảng cách khi người dùng bật vị trí trực tiếp
   useEffect(() => {
     if (filters.userLocation && sortBy === 'popular') {
       const timer = setTimeout(() => setSortBy('distance-asc'), 0)
@@ -37,7 +45,6 @@ export function HotelPage({ onChoose, onOpenReviews, filters, setFilters, search
     }
   }, [filters.userLocation, sortBy])
 
-  // Gắn khoảng cách thực tế (km) theo GPS vị trí người dùng
   const hotelsWithDistance = useMemo(() => {
     const loc = filters.userLocation
     return catalog.hotels.map((hotel) => {
@@ -48,11 +55,10 @@ export function HotelPage({ onChoose, onOpenReviews, filters, setFilters, search
     })
   }, [catalog.hotels, filters.userLocation])
 
-  // Danh sách tùy chọn sắp xếp: tự động bổ sung "Gần tôi nhất" khi có tọa độ
   const sortOptions = useMemo(() => {
     const list = [...BASE_SORT_OPTIONS]
     if (filters.userLocation) {
-      list.unshift({ id: 'distance-asc', label: '📍 Gần tôi nhất' })
+      list.unshift({ id: 'distance-asc', label: 'Gần tôi nhất' })
     }
     return list
   }, [filters.userLocation])
@@ -81,23 +87,20 @@ export function HotelPage({ onChoose, onOpenReviews, filters, setFilters, search
   }, [hotelsWithDistance, filters, keyword, sortBy])
 
   return (
-    <section className="page container man-hotel-page">
-      <nav className="man-breadcrumb" aria-label="Breadcrumb">
-        <span>Trang chủ</span>
-        <span className="man-breadcrumb-sep">/</span>
-        <span>Khách sạn Việt Nam</span>
-        <span className="man-breadcrumb-sep">/</span>
-        <strong>{search?.keyword ? `Khách sạn tại ${search.keyword}` : 'Tất cả khách sạn ưu đãi'}</strong>
-      </nav>
+    <section className="vh-container" style={{ paddingTop: 12 }}>
+      <div className="vh-page-header centered">
+        <h1>Phòng Của Chúng Tôi</h1>
+        <div className="vh-hline" />
+        <nav className="vh-breadcrumb" aria-label="Breadcrumb" style={{ justifyContent: 'center', marginTop: 14 }}>
+          <button type="button" onClick={() => onNavigate?.('home')}>Trang Chủ</button>
+          <span>&gt;</span>
+          <span className="current">{search?.keyword ? `Phòng tại ${search.keyword}` : 'Danh Sách Phòng'}</span>
+        </nav>
+      </div>
 
-      <PageHero
-        icon={<Building2 size={28} strokeWidth={1.8} />}
-        title="Khách sạn và resort nổi bật"
-        text="Chọn phòng nghỉ dưỡng chất lượng, xem tiện ích, đánh giá thực tế từ khách lưu trú và đặt chỗ trực tuyến tại Mây An Nhiên."
-      />
       <SearchSummary search={search} onClear={onClearSearch} />
 
-      <div className="content-layout man-hotel-content-layout">
+      <div className="vh-listing-layout">
         <FilterPanel
           filters={filters}
           setFilters={setFilters}
@@ -106,21 +109,21 @@ export function HotelPage({ onChoose, onOpenReviews, filters, setFilters, search
         />
 
         <div className="man-hotel-results-col">
-          <div className="man-sort-bar">
+          <div className="man-sort-bar" style={{ marginBottom: 18 }}>
             <div className="man-sort-count">
-              <strong>Tìm thấy {filteredHotels.length} nơi lưu trú phù hợp tại Mây An Nhiên</strong>
+              <strong>Tìm thấy {filteredHotels.length} khách sạn &amp; hạng phòng phù hợp</strong>
               <div className="man-sort-subrow">
-                <small>Giá hiển thị đã bao gồm thuế & phí dịch vụ</small>
+                <small>Giá hiển thị đã bao gồm thuế &amp; phí dịch vụ</small>
                 {filters.userLocation && (
                   <span className="man-sort-loc-pill">
                     <Navigation size={12} strokeWidth={2} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                    Vị trí của bạn: <b>{filters.userLocation.cityName}</b> ({filters.userLocation.isLiveGPS ? 'GPS' : 'Thủ công'})
+                    Vị trí: <b>{filters.userLocation.cityName}</b>
                   </span>
                 )}
               </div>
             </div>
             <div className="man-sort-controls">
-              <span className="man-sort-label">Xếp theo:</span>
+              <span className="man-sort-label">Sắp xếp:</span>
               <div className="man-sort-pills" role="group" aria-label="Sắp xếp khách sạn">
                 {sortOptions.map((opt) => (
                   <button
@@ -136,27 +139,101 @@ export function HotelPage({ onChoose, onOpenReviews, filters, setFilters, search
             </div>
           </div>
 
-          <div className="man-hotel-stack">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             {catalogStatus === 'loading' ? (
               <SkeletonList count={3} />
             ) : filteredHotels.length > 0 ? (
-              filteredHotels.map((hotel) => (
-                <HotelCard
-                  key={hotel.id}
-                  hotel={hotel}
-                  onChoose={onChoose}
-                  onOpenReviews={onOpenReviews}
-                  chooseLabel="Chọn phòng"
-                />
-              ))
+              filteredHotels.map((hotel) => {
+                const stars = Math.min(5, Math.max(1, Number(hotel.stars) || 5))
+                return (
+                  <article key={hotel.id} className="vh-hotel-row-card">
+                    <div className="vh-hotel-row-img" style={{ backgroundImage: hotel.image }}>
+                      {hotel.hasPromo && <span className="vh-room-promo-tag">Ưu Đãi</span>}
+                    </div>
+
+                    <div className="vh-hotel-row-info">
+                      <h3>{hotel.name}</h3>
+                      <div className="vh-hotel-row-loc">
+                        <MapPin size={14} color="#2ec1ac" />
+                        <span>{hotel.location}</span>
+                        {hotel.distanceKm != null && (
+                          <span> · Cách bạn {formatDistance(hotel.distanceKm)}</span>
+                        )}
+                      </div>
+
+                      <div className="vh-meta-block">
+                        <h4>Tiện Nghi Nổi Bật</h4>
+                        <div className="vh-pills">
+                          {(hotel.perks || []).map((perk) => (
+                            <span key={perk} className="vh-pill">{perk}</span>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="vh-meta-block" style={{ marginBottom: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+                          <div className="vh-stars">
+                            {Array.from({ length: stars }).map((_, idx) => (
+                              <Star key={idx} size={14} fill="#f59e0b" color="#f59e0b" />
+                            ))}
+                            <span className="vh-stars-score">{hotel.rating}/10</span>
+                          </div>
+                          {onOpenReviews && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenReviews(hotel)}
+                              style={{
+                                border: 0,
+                                background: 'transparent',
+                                color: '#2ec1ac',
+                                fontWeight: 600,
+                                fontSize: 13,
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 4,
+                                padding: 0,
+                              }}
+                            >
+                              <MessageSquare size={14} /> Xem đánh giá
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="vh-hotel-row-cta">
+                      <div className="vh-hotel-row-price">
+                        {formatCurrency(hotel.price)}
+                        <small>mỗi đêm</small>
+                      </div>
+                      <button
+                        type="button"
+                        className="vh-btn-teal"
+                        style={{ width: '100%' }}
+                        onClick={() => (onQuickBook ? onQuickBook(hotel) : onChoose(hotel))}
+                      >
+                        Đặt Ngay
+                      </button>
+                      <button
+                        type="button"
+                        className="vh-btn-outline"
+                        style={{ width: '100%' }}
+                        onClick={() => onChoose(hotel)}
+                      >
+                        Xem Chi Tiết
+                      </button>
+                    </div>
+                  </article>
+                )
+              })
             ) : (
-              <EmptyResult text="Không có khách sạn phù hợp. Hãy thử từ khóa khác hoặc gỡ bộ lọc." />
+              <EmptyResult text="Không có phòng hoặc khách sạn phù hợp. Hãy thử từ khóa khác hoặc đặt lại bộ lọc." />
             )}
           </div>
         </div>
       </div>
 
-      {/* Modal bản đồ khám phá khách sạn toàn màn hình */}
       <InteractiveMapModal
         isOpen={isMapModalOpen}
         onClose={() => setIsMapModalOpen(false)}

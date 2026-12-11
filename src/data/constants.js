@@ -269,29 +269,118 @@ export const defaultReturn = toISO(new Date(Date.now() + 10 * 86400000))
 export const todayISO = toISO(new Date())
 
 export const KNOWN_PAGES = [
-  'home', 'hotel',
-  'rooms', 'checkout-hotel', 'bookings', 'admin', 'profile',
+  'home', 'hotel', 'rooms', 'checkout-hotel',
+  'facilities', 'contact', 'about',
+  'bookings', 'admin', 'profile',
   'staff/scanner', 'ai-planner',
 ]
 
-export const pageFromHash = () => {
-  const raw = window.location.hash.replace(/^#\/?/, '').trim().split('?')[0]
-  if (!raw) return 'home'
-  if (raw === 'admin' || raw.startsWith('admin/')) return 'admin'
-  if (raw === 'staff/scanner' || raw.startsWith('staff/')) return 'staff/scanner'
-  if (raw === 'ai-planner') return 'ai-planner'
-  return KNOWN_PAGES.includes(raw) ? raw : 'notfound'
+const PAGE_ALIASES = {
+  '': 'home',
+  'index': 'home',
+  'index.html': 'home',
+  'index.php': 'home',
+  'trang-chu': 'home',
+  'hotels': 'hotel',
+  'phong': 'hotel',
+  'room': 'hotel',
+  'rooms.php': 'hotel',
+  'room_details.php': 'rooms',
+  'confirm_booking': 'checkout-hotel',
+  'confirm_booking.php': 'checkout-hotel',
+  'confirm-booking': 'checkout-hotel',
+  'checkout': 'checkout-hotel',
+  'facilities.php': 'facilities',
+  'tien-nghi': 'facilities',
+  'contact.php': 'contact',
+  'lien-he': 'contact',
+  'about.php': 'about',
+  'gioi-thieu': 'about',
+  'my-bookings': 'bookings',
+  'dat-phong': 'bookings',
+  // Legacy routes from multi-service edition -> gracefully map to hotel/home instead of 404
+  'flight': 'home',
+  'flights': 'home',
+  'combo': 'hotel',
+  'tour': 'hotel',
+  'bus': 'home',
+  'car': 'home',
+  'transfer': 'home',
+  'activity': 'facilities',
+  'notfound': 'home',
 }
 
-export const localRooms = hotels.flatMap((hotel) => hotel.id === 'hotel-1' ? [
-  { id: 'room-hotel-1-1', hotelId: 'hotel-1', name: 'Phòng Deluxe Giáp Biển', price: 1850000, bedType: 'Giường king', sizeSqm: 35, maxAdults: 2, maxChildren: 1, breakfast: true, freeCancellation: true, checkinTime: '14:00', checkoutTime: '12:00', amenities: ['Giường king', 'Điều hòa', 'TV màn hình phẳng', 'Tủ lạnh mini', 'Vòi hoa sen', 'Khăn tắm', 'Wi-Fi miễn phí', 'Két sắt'], images: [] },
-  { id: 'room-hotel-1-2', hotelId: 'hotel-1', name: 'Phòng Suite View Biển', price: 2650000, bedType: 'Giường king + giường phụ', sizeSqm: 55, maxAdults: 3, maxChildren: 2, breakfast: true, freeCancellation: true, checkinTime: '14:00', checkoutTime: '12:00', amenities: ['Giường king', 'Phòng khách riêng', 'Bồn tắm', 'Minibar', 'Wi-Fi miễn phí', 'Ấm đun nước'], images: [] },
-] : hotel.id === 'hotel-2' ? [
-  { id: 'room-hotel-2-1', hotelId: 'hotel-2', name: 'Phòng Standard View Núi', price: 990000, bedType: 'Giường queen', sizeSqm: 22, maxAdults: 2, maxChildren: 1, breakfast: true, freeCancellation: true, checkinTime: '14:00', checkoutTime: '12:00', amenities: ['Giường queen', 'Điều hòa', 'TV', 'Vòi hoa sen', 'Wi-Fi miễn phí', 'Bàn làm việc'], images: [] },
-  { id: 'room-hotel-2-2', hotelId: 'hotel-2', name: 'Phòng Family Giữa Mây', price: 1450000, bedType: '1 giường king + 1 giường đơn', sizeSqm: 35, maxAdults: 3, maxChildren: 2, breakfast: true, freeCancellation: true, checkinTime: '14:00', checkoutTime: '12:00', amenities: ['Giường king + giường đơn', 'Tủ lạnh', 'Ấm đun nước', 'Két sắt', 'Wi-Fi miễn phí'], images: [] },
-] : [
-  { id: 'room-hotel-3-1', hotelId: 'hotel-3', name: 'Phòng Deluxe Phố Cổ', price: 1250000, bedType: 'Giường king', sizeSqm: 26, maxAdults: 2, maxChildren: 1, breakfast: true, freeCancellation: true, checkinTime: '14:00', checkoutTime: '12:00', amenities: ['Giường king', 'Điều hòa', 'TV màn hình phẳng', 'Tủ lạnh', 'Vòi hoa sen', 'Wi-Fi miễn phí'], images: [] },
-  { id: 'room-hotel-3-2', hotelId: 'hotel-3', name: 'Phòng Junior Suite Hồ Gươm', price: 1750000, bedType: 'Giường king', sizeSqm: 40, maxAdults: 3, maxChildren: 2, breakfast: true, freeCancellation: true, checkinTime: '14:00', checkoutTime: '12:00', amenities: ['Phòng khách riêng', 'Bồn tắm', 'Minibar', 'Két sắt', 'Wi-Fi miễn phí', 'Áo choàng tắm'], images: [] },
+export const pageFromHash = () => {
+  const hashRaw = (window.location.hash || '')
+    .replace(/^#\/?/, '')
+    .trim()
+    .split('?')[0]
+    .replace(/\/+$/, '')
+    .toLowerCase()
+
+  const pathRaw = (window.location.pathname || '')
+    .replace(/^\/+|\/+$/g, '')
+    .trim()
+    .toLowerCase()
+
+  const pickRoute = (raw) => {
+    if (!raw) return null
+    if (raw === 'admin' || raw.startsWith('admin/')) return 'admin'
+    if (raw === 'staff/scanner' || raw.startsWith('staff/')) return 'staff/scanner'
+    if (KNOWN_PAGES.includes(raw)) return raw
+    if (Object.prototype.hasOwnProperty.call(PAGE_ALIASES, raw)) return PAGE_ALIASES[raw]
+    // Handle subpath hosting like /mayannhien/hotel
+    const lastSeg = raw.split('/').pop()
+    if (lastSeg && KNOWN_PAGES.includes(lastSeg)) return lastSeg
+    if (lastSeg && Object.prototype.hasOwnProperty.call(PAGE_ALIASES, lastSeg)) return PAGE_ALIASES[lastSeg]
+    return null
+  }
+
+  return pickRoute(hashRaw) || pickRoute(pathRaw) || 'home'
+}
+
+const ROOM_PHOTOS = [
+  'https://images.unsplash.com/photo-1611892440504-42a792e24d32?auto=format&fit=crop&w=1000&q=85',
+  'https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=1000&q=85',
+  'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1000&q=85',
+  'https://images.unsplash.com/photo-1595576508898-0ad5c879a061?auto=format&fit=crop&w=1000&q=85',
+  'https://images.unsplash.com/photo-1566665797739-1674de7a421a?auto=format&fit=crop&w=1000&q=85',
+  'https://images.unsplash.com/photo-1618773928121-c32242e63f39?auto=format&fit=crop&w=1000&q=85',
+]
+
+export const localRooms = hotels.flatMap((hotel, idx) => [
+  {
+    id: `room-${hotel.id}-1`,
+    hotelId: hotel.id,
+    name: idx % 2 === 0 ? 'Phòng Deluxe Tiêu Chuẩn' : 'Phòng Superior Hiện Đại',
+    price: hotel.price,
+    bedType: 'Giường King cỡ lớn',
+    sizeSqm: 32,
+    maxAdults: 2,
+    maxChildren: 1,
+    breakfast: true,
+    freeCancellation: true,
+    checkinTime: '14:00',
+    checkoutTime: '12:00',
+    amenities: ['Giường King', 'Điều hòa', 'TV màn hình phẳng', 'Tủ lạnh mini', 'Vòi hoa sen', 'Khăn tắm', 'Wi-Fi miễn phí', 'Két sắt'],
+    images: [ROOM_PHOTOS[idx % ROOM_PHOTOS.length]],
+  },
+  {
+    id: `room-${hotel.id}-2`,
+    hotelId: hotel.id,
+    name: idx % 2 === 0 ? 'Phòng Suite Gia Đình Cao Cấp' : 'Phòng VIP Panorama View',
+    price: Math.round(hotel.price * 1.4),
+    bedType: '1 Giường King + 1 Giường đơn',
+    sizeSqm: 52,
+    maxAdults: 4,
+    maxChildren: 2,
+    breakfast: true,
+    freeCancellation: true,
+    checkinTime: '14:00',
+    checkoutTime: '12:00',
+    amenities: ['Giường King', 'Phòng khách riêng', 'Bồn tắm', 'Minibar', 'Ban công riêng', 'Wi-Fi miễn phí', 'Ấm đun nước', 'Điều hòa'],
+    images: [ROOM_PHOTOS[(idx + 2) % ROOM_PHOTOS.length]],
+  },
 ])
 
 export const ROOM_SEL_KEY = 'may-an-nhien-room-sel'

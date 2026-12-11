@@ -191,7 +191,7 @@ export default function AdminApp({ onExit }) {
   const [bookingPreset, setBookingPreset] = useState(null)
   const [blockedReason, setBlockedReason] = useState('')
   const [adminTheme, setAdminTheme] = useState(() => {
-    try { return localStorage.getItem('mayan_theme') || 'dark' } catch { return 'dark' }
+    try { return localStorage.getItem('mayan_theme') || 'light' } catch { return 'light' }
   })
 
   useEffect(() => {

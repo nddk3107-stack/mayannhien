@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react'
 import './styles/App.css'
+import './styles/hotel-theme.css'
 import { CatalogCtx } from './data/CatalogContext.js'
 import {
   hotels,
@@ -55,6 +56,7 @@ import NotFoundPage from './pages/NotFoundPage.jsx'
 import AdminApp from './pages/Admin.jsx'
 import AiPlannerPage from './pages/AiPlannerPage.jsx'
 import StaffScannerPage from './pages/StaffScannerPage.jsx'
+import { FacilitiesPage, ContactPage, AboutPage } from './pages/HotelInfoPages.jsx'
 
 export default function App() {
   const [page, setPage] = useState(() => pageFromHash())
@@ -82,12 +84,12 @@ export default function App() {
   const [catalogStatus, setCatalogStatus] = useState('loading')
   const [catalogNonce, setCatalogNonce] = useState(0)
 
-  // Chế độ sáng / tối (Dark / Light mode)
+  // Chế độ sáng / tối (mặc định giao diện Sáng mộc mạc theo chuẩn website khách sạn)
   const [theme, setTheme] = useState(() => {
     try {
-      return localStorage.getItem('mayan_theme') || 'dark'
+      return localStorage.getItem('mayan_theme') || 'light'
     } catch {
-      return 'dark'
+      return 'light'
     }
   })
 
@@ -233,9 +235,13 @@ export default function App() {
   )
 
   useEffect(() => {
-    const onHashChange = () => setPage(pageFromHash())
-    window.addEventListener('hashchange', onHashChange)
-    return () => window.removeEventListener('hashchange', onHashChange)
+    const onRouteChange = () => setPage(pageFromHash())
+    window.addEventListener('hashchange', onRouteChange)
+    window.addEventListener('popstate', onRouteChange)
+    return () => {
+      window.removeEventListener('hashchange', onRouteChange)
+      window.removeEventListener('popstate', onRouteChange)
+    }
   }, [])
 
   useEffect(() => {
@@ -281,16 +287,19 @@ export default function App() {
     setReviewModalHotel(null)
     window.scrollTo({ top: 0, behavior: 'smooth' })
     const titles = {
-      home: 'Mây An Nhiên - Đặt phòng Khách sạn & Nghỉ dưỡng',
-      hotel: 'Khách sạn & Resort - Mây An Nhiên',
-      rooms: 'Chọn phòng - Mây An Nhiên',
-      'checkout-hotel': 'Thanh toán đặt phòng - Mây An Nhiên',
-      bookings: 'Đặt phòng của tôi - Mây An Nhiên',
-      profile: 'Hồ sơ cá nhân - Mây An Nhiên',
-      'ai-planner': 'Lập lịch trình AI - Mây An Nhiên',
-      'staff/scanner': 'Quét vé Lễ tân - Mây An Nhiên',
-      admin: 'Quản trị - Mây An Nhiên',
-      notfound: '404 - Mây An Nhiên',
+      home: 'Mây An Nhiên Hotel - Đặt phòng Khách sạn & Nghỉ dưỡng',
+      hotel: 'Phòng Của Chúng Tôi - Mây An Nhiên Hotel',
+      rooms: 'Chi Tiết Phòng - Mây An Nhiên Hotel',
+      'checkout-hotel': 'Xác Nhận Đặt Phòng - Mây An Nhiên Hotel',
+      facilities: 'Tiện Nghi - Mây An Nhiên Hotel',
+      contact: 'Liên Hệ - Mây An Nhiên Hotel',
+      about: 'Giới Thiệu - Mây An Nhiên Hotel',
+      bookings: 'Phòng Đã Đặt - Mây An Nhiên Hotel',
+      profile: 'Hồ Sơ Cá Nhân - Mây An Nhiên Hotel',
+      'ai-planner': 'Lập Lịch Trình AI - Mây An Nhiên Hotel',
+      'staff/scanner': 'Lễ Tân & Check-in - Mây An Nhiên Hotel',
+      admin: 'Quản Trị Hệ Thống - Mây An Nhiên Hotel',
+      notfound: 'Mây An Nhiên Hotel',
     }
     document.title = titles[page] || 'Mây An Nhiên'
   }, [page])
@@ -330,7 +339,20 @@ export default function App() {
     setSelectedHotelId(hotel.id)
     setSelectedRoomIds({ hotelId: hotel.id, roomId: room.id })
     setPage('checkout-hotel')
-    notify(`Đã chọn ${room.name} tại ${hotel.name}. Vui lòng kiểm tra thông tin trước khi thanh toán.`)
+    notify(`Đã chọn ${room.name} tại ${hotel.name}. Vui lòng kiểm tra thông tin xác nhận đặt phòng.`)
+  }
+
+  const quickBookHotel = (hotel) => {
+    if (!hotel?.id) {
+      setPage('hotel')
+      return
+    }
+    const hotelRooms = roomsSource.filter((r) => r.hotelId === hotel.id)
+    if (hotelRooms.length > 0) {
+      openRoomCheckout(hotel, hotelRooms[0])
+    } else {
+      openRooms(hotel)
+    }
   }
 
   const clearRoomSelection = () => {
@@ -543,6 +565,15 @@ export default function App() {
     return <AdminApp onExit={() => setPage('home')} />
   }
 
+  if (page === 'staff/scanner') {
+    return (
+      <StaffScannerPage
+        session={session}
+        onNavigate={(p) => setPage(p)}
+      />
+    )
+  }
+
   return (
     <CatalogCtx.Provider value={catalogValue}>
       <div className={`app-shell theme-${theme}`} data-theme={theme}>
@@ -636,6 +667,7 @@ export default function App() {
               onOpenSupport={() => setTrustModal('support')}
               onOpenPromos={() => document.querySelector('#promo-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
               onChooseItem={chooseItem}
+              onQuickBook={quickBookHotel}
               onOpenReviews={setReviewModalHotel}
             />
           )}
@@ -643,13 +675,19 @@ export default function App() {
           {page === 'hotel' && (
             <HotelPage
               onChoose={openRooms}
+              onQuickBook={quickBookHotel}
               onOpenReviews={setReviewModalHotel}
+              onNavigate={setPage}
               filters={filters}
               setFilters={setFilters}
               search={appliedSearch}
               onClearSearch={() => setAppliedSearch(null)}
             />
           )}
+
+          {page === 'facilities' && <FacilitiesPage onNavigate={setPage} />}
+          {page === 'contact' && <ContactPage onNavigate={setPage} notify={notify} />}
+          {page === 'about' && <AboutPage onNavigate={setPage} />}
 
           {page === 'notfound' && <NotFoundPage onHome={() => setPage('home')} />}
 
@@ -660,6 +698,7 @@ export default function App() {
               loading={catalogStatus === 'loading'}
               session={session}
               onBack={() => setPage('hotel')}
+              onHome={() => setPage('home')}
               onPick={openRoomCheckout}
             />
           )}
@@ -677,6 +716,7 @@ export default function App() {
                 traveler={traveler}
                 setTraveler={setTraveler}
                 onBack={() => setPage(selectedHotelId ? 'rooms' : 'hotel')}
+                onHome={() => setPage('home')}
                 onInvalid={notify}
                 onRequireLogin={requireLogin}
                 onPay={(booking) => {
