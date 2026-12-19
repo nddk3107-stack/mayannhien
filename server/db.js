@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { createHash, randomBytes, scrypt, scryptSync, timingSafeEqual } from 'node:crypto'
 import path from 'node:path'
 import fs from 'node:fs'
-import { DEFAULT_FLIGHTS, DEFAULT_HOTELS, DEFAULT_PROMOTIONS, DEFAULT_COMBOS, DEFAULT_ROOMS, DEFAULT_EXTRA_SERVICES, DEFAULT_REVIEWS } from './data.js'
+import { DEFAULT_HOTELS, DEFAULT_PROMOTIONS, DEFAULT_ROOMS, DEFAULT_EXTRA_SERVICES, DEFAULT_REVIEWS } from './data.js'
 import { ROOT } from './config.js'
 
 // Đường dẫn DB: luôn resolve thành đường dẫn TUYỆT ĐỐI để không phụ thuộc thư mục
@@ -638,38 +638,6 @@ export const hotelOut = (r) =>
     lat: r.lat ?? null, lng: r.lng ?? null, city: r.city ?? null,
   }
 
-export const flightOut = (r) => {
-  if (!r) return null
-  const seatStats = db.prepare(`
-    SELECT
-      COUNT(*) AS total,
-      SUM(CASE WHEN status = 'available' THEN 1 ELSE 0 END) AS available,
-      SUM(CASE WHEN status = 'booked' THEN 1 ELSE 0 END) AS booked
-    FROM flight_seats WHERE flight_id = ?
-  `).get(r.id) || { total: 0, available: 0, booked: 0 }
-  return {
-    id: r.id,
-    flightCode: r.flight_code || `${r.logo || 'VN'}-${String(r.id).replace(/[^0-9]/g, '').padStart(3, '0') || '101'}`,
-    airline: r.airline,
-    logo: r.logo,
-    from: r.origin,
-    to: r.dest,
-    depart: r.depart,
-    arrive: r.arrive,
-    duration: r.duration,
-    price: r.price,
-    businessPrice: r.business_price != null ? Number(r.business_price) : Math.round(Number(r.price) * 1.8),
-    totalSeats: Number(r.total_seats) || Number(seatStats.total) || 72,
-    availableSeats: Number(seatStats.available) || 0,
-    bookedSeats: Number(seatStats.booked) || 0,
-    flightStatus: r.flight_status || 'scheduled',
-    cutoffHours: r.cutoff_hours != null ? Number(r.cutoff_hours) : 2,
-    tag: r.tag,
-    hasPromo: !!r.has_promo,
-    isActive: !!r.is_active,
-  }
-}
-
 export const promoOut = (r) =>
   r && {
     id: r.id, code: r.code, title: r.title || r.code, desc: r.description, description: r.description,
@@ -682,77 +650,11 @@ export const promoOut = (r) =>
     activeTo: r.active_to, isActive: !!r.is_active, minOrder: Number(r.min_order) || 0,
   }
 
-// Combo: giá = khách sạn + chuyến bay − mức giảm (hoặc giá ghi đè của admin).
-export function comboOut(row, hotelRow, flightRow) {
-  if (!row || !hotelRow || !flightRow) return null
-  const roomRow = row.room_id
-    ? db.prepare('SELECT * FROM rooms WHERE id = ?').get(row.room_id)
-    : db.prepare('SELECT * FROM rooms WHERE hotel_id = ? AND is_active = 1 ORDER BY price ASC LIMIT 1').get(hotelRow.id)
-  const baseHotelPrice = roomRow ? Number(roomRow.price) : Number(hotelRow.price)
-  const originalPrice = baseHotelPrice + Number(flightRow.price)
-  const price = row.price_override != null
-    ? row.price_override
-    : Math.max(originalPrice - row.saving, 0)
-
-  const availSeats = db.prepare("SELECT COUNT(*) AS c FROM flight_seats WHERE flight_id = ? AND status = 'available'").get(flightRow.id)?.c ?? 72
-  const activeRoomsCount = db.prepare('SELECT COUNT(*) AS c FROM rooms WHERE hotel_id = ? AND is_active = 1').get(hotelRow.id)?.c ?? 1
-  const warnings = []
-  if (!hotelRow.is_active) warnings.push('Khách sạn đang ngừng bán')
-  if (activeRoomsCount === 0 || (roomRow && !roomRow.is_active)) warnings.push('Hạng phòng ngừng bán/hết phòng')
-  if (!flightRow.is_active || flightRow.flight_status === 'cancelled' || flightRow.flight_status === 'departed') {
-    warnings.push('Chuyến bay đã đóng hoặc bị hủy')
-  } else if (availSeats <= 0) {
-    warnings.push('Chuyến bay đã hết ghế trống')
-  }
-
-  return {
-    id: row.id, name: row.name, saving: row.saving, price,
-    originalPrice,
-    priceOverride: row.price_override,
-    hotelId: row.hotel_id, hotelName: hotelRow.name,
-    roomId: row.room_id || (roomRow ? roomRow.id : null),
-    roomName: roomRow ? roomRow.name : 'Phòng tiêu chuẩn',
-    flightId: row.flight_id, flightLabel: `${flightRow.airline} (${flightRow.origin} → ${flightRow.dest})`,
-    maxSlots: Number(row.max_slots) || 20,
-    description: row.description,
-    validFrom: row.valid_from, validTo: row.valid_to, isActive: !!row.is_active,
-    inventoryWarning: warnings.length > 0 ? warnings.join(' · ') : null,
-    isBookable: !!row.is_active && warnings.length === 0,
-    hasPromo: !!hotelRow.has_promo,
-    // Các trường thừa kế từ khách sạn để trang Combo dùng lại HotelCard:
-    location: hotelRow.location, rating: hotelRow.rating, stars: hotelRow.stars,
-    image: row.image || hotelRow.image, perks: JSON.parse(hotelRow.perks || '[]'),
-  }
-}
-
 export function listHotels(includeInactive = false) {
   const sql = includeInactive
     ? 'SELECT * FROM hotels ORDER BY rowid'
     : 'SELECT * FROM hotels WHERE is_active = 1 ORDER BY rowid'
   return db.prepare(sql).all().map(hotelOut)
-}
-
-export function listFlights(includeInactive = false) {
-  const sql = includeInactive
-    ? 'SELECT * FROM flights ORDER BY rowid'
-    : 'SELECT * FROM flights WHERE is_active = 1 ORDER BY rowid'
-  return db.prepare(sql).all().map(flightOut)
-}
-
-// Combo chỉ hiển thị khi CẢ combo, khách sạn lẫn chuyến bay đang còn kinh doanh.
-export function listCombos(includeInactive = false) {
-  const sql = includeInactive
-    ? 'SELECT * FROM combos ORDER BY rowid'
-    : `SELECT c.* FROM combos c
-       JOIN hotels h ON h.id = c.hotel_id
-       JOIN flights f ON f.id = c.flight_id
-       WHERE c.is_active = 1 AND h.is_active = 1 AND f.is_active = 1
-       ORDER BY c.rowid`
-  return db.prepare(sql).all()
-    .map((row) => comboOut(row,
-      db.prepare('SELECT * FROM hotels WHERE id = ?').get(row.hotel_id),
-      db.prepare('SELECT * FROM flights WHERE id = ?').get(row.flight_id)))
-    .filter(Boolean)
 }
 
 
@@ -934,32 +836,7 @@ export const listAuditLog = (limit = 100) =>
   db.prepare(`SELECT id, actor_id, actor_email, action, entity_type, entity_id, detail, ip, created_at
               FROM audit_log ORDER BY id DESC LIMIT ?`).all(Math.min(Math.max(Number(limit) || 100, 1), 500))
 
-/* -------------------------------------------------- Task 1: Seeds & APIs */
-export function seedFlightSeats() {
-  const flights = db.prepare('SELECT id FROM flights').all()
-  const occupiedDefault = new Set(['1A', '1B', '2C', '3D', '4A', '5E', '6F', '7B', '8C', '9D', '10A'])
-  const insert = db.prepare(`INSERT OR IGNORE INTO flight_seats (flight_id, seat_code, status) VALUES (?,?,?)`)
-  let inserted = 0
-  db.exec('BEGIN')
-  try {
-    for (const f of flights) {
-      for (let row = 1; row <= 12; row += 1) {
-        for (const col of ['A', 'B', 'C', 'D', 'E', 'F']) {
-          const seatCode = `${row}${col}`
-          const status = occupiedDefault.has(seatCode) ? 'booked' : 'available'
-          const res = insert.run(f.id, seatCode, status)
-          if (res.changes > 0) inserted += 1
-        }
-      }
-    }
-    db.exec('COMMIT')
-  } catch (err) {
-    db.exec('ROLLBACK')
-    throw err
-  }
-  return inserted
-}
-
+/* -------------------------------------------------- Seeds & APIs */
 export function seedExtraServices() {
   if (countRows('extra_services') > 0) return 0
   const insert = db.prepare(`INSERT OR IGNORE INTO extra_services (id, category, name, description, price, metadata_json) VALUES (?,?,?,?,?,?)`)
@@ -996,23 +873,6 @@ export function seedReviews() {
     throw err
   }
   return inserted
-}
-
-export function listFlightSeats(flightId) {
-  return db.prepare('SELECT flight_id, seat_code, status, booking_id FROM flight_seats WHERE flight_id = ? ORDER BY id ASC').all(flightId)
-}
-
-export function lockFlightSeat(flightId, seatCode, bookingId = null) {
-  const seat = db.prepare('SELECT * FROM flight_seats WHERE flight_id = ? AND seat_code = ?').get(flightId, seatCode)
-  if (!seat) return { ok: false, error: 'Ghế không tồn tại trên chuyến bay này' }
-  if (seat.status !== 'available') return { ok: false, error: 'Ghế ' + seatCode + ' đã có người đặt hoặc đang giữ' }
-  const res = db.prepare(`UPDATE flight_seats SET status = 'booked', booking_id = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE flight_id = ? AND seat_code = ? AND status = 'available'`).run(bookingId, flightId, seatCode)
-  return { ok: res.changes > 0 }
-}
-
-export function releaseFlightSeat(flightId, seatCode) {
-  const res = db.prepare(`UPDATE flight_seats SET status = 'available', booking_id = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE flight_id = ? AND seat_code = ?`).run(flightId, seatCode)
-  return res.changes > 0
 }
 
 export function listExtraServices(category = null) {

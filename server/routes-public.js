@@ -960,14 +960,13 @@ publicRouter.get('/bookings/:id/eticket', requireAuth, async (req, res) => {
       y += 18
     }
 
-    addRow('Dịch vụ:', SERVICE_NAMES[booking.service_type] || booking.service_type)
-    addRow('Tiêu đề:', booking.title)
-    if (booking.destination) addRow('Điểm đến:', booking.destination)
-    if (booking.depart_date) addRow('Ngày đi / Nhận:', booking.depart_date)
-    if (booking.return_date) addRow('Ngày về / Trả:', booking.return_date)
-    if (booking.seat_code) addRow('Số ghế đặt:', booking.seat_code)
-    if (booking.room_name) addRow('Loại phòng:', booking.room_name)
-    addRow('Số lượng khách:', `${booking.passengers} hành khách`)
+    addRow('Dịch vụ:', SERVICE_NAMES[booking.service_type] || 'Khách sạn')
+    addRow('Khách sạn:', booking.title)
+    if (booking.destination) addRow('Địa điểm:', booking.destination)
+    if (booking.depart_date) addRow('Ngày nhận phòng:', booking.depart_date)
+    if (booking.return_date) addRow('Ngày trả phòng:', booking.return_date)
+    if (booking.room_name) addRow('Hạng phòng:', booking.room_name)
+    addRow('Số lượng khách:', `${booking.passengers} khách`)
     addRow('Tổng thanh toán:', formatVND(booking.total))
 
     // --- QR Code & Check-in Box ---
@@ -982,7 +981,7 @@ publicRouter.get('/bookings/:id/eticket', requireAuth, async (req, res) => {
     // --- Customer Information Box ---
     doc.rect(40, 430, 515, 105).strokeColor('#cbd5e1').lineWidth(1).stroke()
     setBold()
-    doc.fillColor('#0f766e').fontSize(12).text('THÔNG TIN HÀNH KHÁCH / LIÊN HỆ', 55, 445)
+    doc.fillColor('#0f766e').fontSize(12).text('THÔNG TIN KHÁCH LƯU TRÚ / LIÊN HỆ', 55, 445)
     setRegular()
 
     let cy = 470
@@ -1019,11 +1018,10 @@ publicRouter.get('/bookings/:id/eticket', requireAuth, async (req, res) => {
     doc.fillColor('#334155').fontSize(10).text('ĐIỀU KHOẢN & HƯỚNG DẪN QUAN TRỌNG', 55, 555)
     setRegular()
     doc.fillColor('#64748b').fontSize(8)
-      .text('1. Vui lòng mang theo CMND/CCCD/Hộ chiếu gốc còn hạn để làm thủ tục nhận phòng hoặc lên máy bay.', 55, 575)
-      .text('2. Đối với chuyến bay: có mặt tại quầy check-in trước giờ khởi hành ít nhất 90 phút (nội địa) hoặc 180 phút (quốc tế).', 55, 590)
-      .text('3. Đối với khách sạn: thời gian nhận phòng tiêu chuẩn từ 14:00 và trả phòng trước 12:00 cùng ngày.', 55, 605)
-      .text('4. Vé điện tử đã được ký số bảo mật, không được tẩy xóa hoặc sửa chữa thông tin.', 55, 620)
-      .text('5. Mọi thắc mắc và hỗ trợ khẩn cấp, vui lòng liên hệ tổng đài 1900 6868 hoặc gửi email hotro@mayannhien.vn.', 55, 635)
+      .text('1. Vui lòng mang theo CMND/CCCD/Hộ chiếu gốc còn hạn để làm thủ tục nhận phòng tại quầy lễ tân.', 55, 575)
+      .text('2. Thời gian nhận phòng tiêu chuẩn từ 14:00 và trả phòng trước 12:00 cùng ngày.', 55, 590)
+      .text('3. Phiếu đặt phòng đã được ký số bảo mật, không được tẩy xóa hoặc sửa chữa thông tin.', 55, 605)
+      .text('4. Mọi thắc mắc và hỗ trợ khẩn cấp, vui lòng liên hệ tổng đài 1900 1833 hoặc email hotro@mayannhien.vn.', 55, 620)
 
     // --- Footer ---
     doc.rect(40, 750, 515, 0.5).strokeColor('#cbd5e1').stroke()
@@ -1078,10 +1076,7 @@ publicRouter.post('/bookings/import', requireAuth, (req, res) => {
     if (!code || !title) continue
     // Mã đơn là UNIQUE TOÀN CỤC trong database -> check cả bảng, không riêng user.
     if (db.prepare('SELECT 1 FROM bookings WHERE code = ?').get(code)) continue
-    const lower = title.toLowerCase()
-    const serviceType = ['flight', 'hotel', 'combo'].includes(entry.serviceType)
-      ? entry.serviceType
-      : lower.includes('combo') ? 'combo' : lower.includes('khách sạn') || lower.includes('resort') || lower.includes('hotel') ? 'hotel' : 'flight'
+    const serviceType = 'hotel'
     const itemId = txt(entry.itemId, 64, 0) || 'legacy'
     const passengers = Math.min(Math.max(Number(entry.passengers) || 1, 1), 9)
     const promoCode = txt(entry.promo, 24, 0) || 'Không dùng'

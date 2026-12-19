@@ -130,7 +130,7 @@ export default function SepayModal({
     setIsPaid(true)
     clearInterval(pollTimerRef.current)
     clearInterval(countdownTimerRef.current)
-    notify?.(`Thanh toán thành công đơn ${booking.code}! Đã tự động cộng tiền và xuất vé điện tử.`)
+    notify?.(`Thanh toán thành công đơn ${booking.code}! Đã tự động xác nhận và xuất phiếu đặt phòng.`)
     if (onSuccess) onSuccess(updatedData)
   }
 
@@ -153,7 +153,7 @@ export default function SepayModal({
         headers: { 'X-Requested-With': 'fetch' },
         credentials: 'same-origin',
       })
-      if (!res.ok) throw new Error('Không thể tải vé điện tử.')
+      if (!res.ok) throw new Error('Không thể tải phiếu đặt phòng.')
       const blob = await res.blob()
       const url = window.URL.createObjectURL(blob)
       const a = document.createElement('a')
@@ -164,7 +164,7 @@ export default function SepayModal({
       a.remove()
       window.URL.revokeObjectURL(url)
     } catch (err) {
-      notify?.(err.message || 'Lỗi khi tải vé điện tử PDF.')
+      notify?.(err.message || 'Lỗi khi tải phiếu đặt phòng PDF.')
     } finally {
       setDownloadingPdf(false)
     }
@@ -237,7 +237,7 @@ export default function SepayModal({
                 {downloadingPdf ? (
                   <><Loader2 size={16} className="spinning" /> Đang tạo PDF...</>
                 ) : (
-                  <><FileDown size={16} /> Tải vé điện tử (PDF) ngay</>
+                  <><FileDown size={16} /> Tải phiếu đặt phòng (PDF) ngay</>
                 )}
               </button>
               <button type="button" className="sepay-btn-secondary" onClick={onClose}>

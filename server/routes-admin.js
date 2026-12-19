@@ -476,8 +476,6 @@ adminRouter.get('/stats', (req, res) => {
     staffs: db.prepare("SELECT COUNT(*) AS c FROM users WHERE role = 'staff' AND is_active = 1").get().c,
     hotels: db.prepare('SELECT COUNT(*) AS c FROM hotels WHERE is_active = 1').get().c,
     rooms: db.prepare('SELECT COUNT(*) AS c FROM rooms WHERE is_active = 1').get().c,
-    flights: db.prepare('SELECT COUNT(*) AS c FROM flights WHERE is_active = 1').get().c,
-    combos: db.prepare('SELECT COUNT(*) AS c FROM combos WHERE is_active = 1').get().c,
     promotions: db.prepare('SELECT COUNT(*) AS c FROM promotions WHERE is_active = 1').get().c,
     trend,
   })
@@ -511,7 +509,6 @@ export function bookingOut(r) {
     roomsCount: r.rooms_count || 1,
     adults: r.adults || r.passengers || 1,
     children: r.children || 0,
-    seatCode: r.seat_code || null,
     checkedInAt: r.checked_in_at || null,
     checkedInBy: r.checked_in_by || null,
     cancelReason: r.cancel_reason || '',
@@ -641,7 +638,6 @@ adminRouter.patch('/bookings/:id', (req, res) => {
     ? new Date().toISOString()
     : row.completed_at
 
-  let releasedSeat = null
   try {
     db.exec('BEGIN IMMEDIATE')
     if (
@@ -661,17 +657,6 @@ adminRouter.patch('/bookings/:id', (req, res) => {
         })
         return bad(res, 'Không xác nhận được đơn: phòng đã được đặt cho khoảng thời gian này.', 409)
       }
-    }
-
-    // Tự động hoàn lại ghế máy bay khi đơn chuyển sang Đã hủy hoặc hoàn tiền (refunded)
-    if ((finalStatus === 'Đã hủy' || finalPayment === 'refunded') && row.seat_code) {
-      const codes = String(row.seat_code).split(',').map((s) => s.trim()).filter(Boolean)
-      for (const sc of codes) {
-        db.prepare(`UPDATE flight_seats SET status = 'available', booking_id = NULL,
-                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
-                    WHERE flight_id = ? AND seat_code = ?`).run(row.item_id, sc)
-      }
-      releasedSeat = row.seat_code
     }
 
     db.prepare(`UPDATE bookings SET status = ?, payment_status = ?, cancel_reason = ?,
@@ -700,7 +685,6 @@ adminRouter.patch('/bookings/:id', (req, res) => {
     detail: `${row.status} -> ${finalStatus}; payment=${finalPayment}`
       + (changingPayment ? `; reason=${paymentReason}` : '')
       + (finalCancelReason && finalStatus === 'Đã hủy' ? `; cancelReason=${finalCancelReason}` : '')
-      + (releasedSeat ? `; releasedSeat=${releasedSeat}` : '')
       + (hasInternalNote ? `; note=${internalNote}` : ''),
     ip: req.ip,
   })

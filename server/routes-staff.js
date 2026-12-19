@@ -164,7 +164,6 @@ staffRouter.post('/checkin/verify', (req, res) => {
         departDate: current.depart_date,
         returnDate: current.return_date,
         roomName: current.room_name,
-        seatCode: current.seat_code,
       },
     })
   } catch (err) {
@@ -198,7 +197,6 @@ staffRouter.get('/checkin/recent', (req, res) => {
       checkedInAt: r.checked_in_at,
       checkedInBy: r.checked_in_by,
       roomName: r.room_name,
-      seatCode: r.seat_code,
     })),
   })
 })
@@ -241,7 +239,6 @@ staffRouter.get('/bookings', (req, res) => {
       departDate: r.depart_date,
       returnDate: r.return_date,
       roomName: r.room_name,
-      seatCode: r.seat_code,
     })),
   })
 })

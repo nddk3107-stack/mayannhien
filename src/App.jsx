@@ -61,7 +61,7 @@ import { FacilitiesPage, ContactPage, AboutPage } from './pages/HotelInfoPages.j
 export default function App() {
   const [page, setPage] = useState(() => pageFromHash())
   const [service, setService] = useState('hotel')
-  const [tripType, setTripType] = useState('Khứ hồi')
+  const [tripType, setTripType] = useState('Lưu trú')
   const [keyword, setKeyword] = useState('Đà Nẵng')
   const [promo, setPromo] = useState(promos[0])
   const [passengers, setPassengers] = useState(2)

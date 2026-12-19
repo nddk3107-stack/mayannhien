@@ -24,7 +24,7 @@ export default function BookingsPage({ bookings, onCancel, onExplore, notify, on
       })
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))
-        throw new Error(err.error || 'Không thể tải vé điện tử.')
+        throw new Error(err.error || 'Không thể tải phiếu đặt phòng.')
       }
       const blob = await res.blob()
       const url = window.URL.createObjectURL(blob)
@@ -36,8 +36,8 @@ export default function BookingsPage({ bookings, onCancel, onExplore, notify, on
       a.remove()
       window.URL.revokeObjectURL(url)
     } catch (err) {
-      if (notify) notify(err.message || 'Lỗi khi tải vé điện tử.')
-      else alert(err.message || 'Lỗi khi tải vé điện tử.')
+      if (notify) notify(err.message || 'Lỗi khi tải phiếu đặt phòng.')
+      else alert(err.message || 'Lỗi khi tải phiếu đặt phòng.')
     } finally {
       setDownloadingCode(null)
     }
@@ -76,7 +76,7 @@ export default function BookingsPage({ bookings, onCancel, onExplore, notify, on
                 {booking.dates && (
                   <p className="booking-route">
                     Lịch trình: {booking.destination || '—'} · {booking.dates.depart}
-                    {booking.tripType !== 'Một chiều' && booking.dates.ret ? ` - ${booking.dates.ret}` : ''} · {booking.tripType || ''}
+                    {booking.dates.ret ? ` - ${booking.dates.ret}` : ''} · {booking.tripType || 'Lưu trú'}
                   </p>
                 )}
                 <small>Ngày tạo: {booking.createdAt} · Mã ưu đãi: {booking.promo}{booking.paymentMethod ? ` · Thanh toán: ${booking.paymentMethod}` : ''}</small>
@@ -109,12 +109,12 @@ export default function BookingsPage({ bookings, onCancel, onExplore, notify, on
                         if (!downloadingCode) handleDownloadEticket(booking)
                       }
                     }}
-                    title="Tải vé điện tử PDF kèm mã QR check-in"
+                    title="Tải phiếu đặt phòng PDF kèm mã QR check-in"
                   >
                     {downloadingCode === booking.code ? (
                       <><Loader2 size={15} strokeWidth={1.8} /> Đang tạo PDF...</>
                     ) : (
-                      <><FileDown size={15} strokeWidth={1.8} /> Vé điện tử (PDF)</>
+                      <><FileDown size={15} strokeWidth={1.8} /> Phiếu đặt phòng (PDF)</>
                     )}
                   </a>
                 )}

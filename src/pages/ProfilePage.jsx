@@ -620,7 +620,7 @@ export default function ProfilePage({ session, onUpdateSession, onRequireLogin, 
                   <h2 className="wallet-balance-amount">{formatCurrency(wallet.balance || 0)}</h2>
                 </div>
                 <p className="wallet-hero-desc">
-                  Tự động thanh toán ngay lập tức cho Vé máy bay, Khách sạn, Combo du lịch. Nạp tiền qua SePay VietQR khớp lệnh sau 3 giây.
+                  Tự động thanh toán ngay lập tức khi đặt phòng khách sạn &amp; resort. Nạp tiền qua SePay VietQR khớp lệnh sau 3 giây.
                 </p>
               </div>
 
@@ -735,7 +735,7 @@ export default function ProfilePage({ session, onUpdateSession, onRequireLogin, 
             <div className="wallet-empty-tx" style={{ padding: '36px 20px' }}>
               <Users size={38} strokeWidth={1.5} style={{ color: '#94a3b8' }} />
               <p style={{ fontWeight: 600, fontSize: '15px' }}>Chưa có hành khách nào trong danh bạ.</p>
-              <small>Thêm thông tin bản thân, người thân hoặc bạn bè để tự động điền nhanh khi đặt vé máy bay & phòng khách sạn.</small>
+              <small>Thêm thông tin bản thân, người thân hoặc bạn bè để tự động điền nhanh khi đặt phòng khách sạn.</small>
               <button
                 type="button"
                 className="wallet-deposit-cta-btn"

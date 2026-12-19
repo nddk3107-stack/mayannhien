@@ -33,7 +33,7 @@ import { SEPAY_CONFIG } from './config.js'
 export const paymentRouter = Router()
 
 const bad = (res, error, status = 400) => res.status(status).json({ error })
-const SERVICE_NAMES = { flight: 'Vé máy bay', hotel: 'Khách sạn', combo: 'Combo du lịch' }
+const SERVICE_NAMES = { hotel: 'Khách sạn' }
 
 // Số tiền tối thiểu MoMo chấp nhận (VND).
 const MOMO_MIN_AMOUNT = 1000

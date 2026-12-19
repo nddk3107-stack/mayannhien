@@ -471,7 +471,7 @@ function AdminQrScannerModal({ onClose, onSuccess }) {
   }
 
   return (
-    <Modal title="Quét Mã QR Check-in Vé Điện Tử (E-Ticket HMAC-SHA256)" onClose={onClose}>
+    <Modal title="Quét Mã QR Check-in Nhận Phòng (HMAC-SHA256)" onClose={onClose}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button type="button" onClick={cameraActive ? stopCam : startCam}>
@@ -602,7 +602,7 @@ function BookingDetailModal({ booking, call, onClose, onSaved }) {
           <div><small style={{ opacity: 0.7 }}>Khách hàng:</small><br /><b>{booking.traveler?.name}</b> ({booking.traveler?.phone})</div>
           <div><small style={{ opacity: 0.7 }}>Email:</small><br /><b>{booking.traveler?.email || booking.ownerEmail}</b></div>
           <div><small style={{ opacity: 0.7 }}>Dịch vụ ({booking.serviceType}):</small><br /><b>{booking.title}</b></div>
-          <div><small style={{ opacity: 0.7 }}>Số hành khách:</small><br /><b>{booking.passengers} khách</b> {booking.roomName ? `· Phòng: ${booking.roomName}` : ''} {booking.seatCode ? `· Ghế: ${booking.seatCode}` : ''}</div>
+          <div><small style={{ opacity: 0.7 }}>Số khách lưu trú:</small><br /><b>{booking.passengers} khách</b> {booking.roomName ? `· Phòng: ${booking.roomName}` : ''}</div>
           <div><small style={{ opacity: 0.7 }}>Lịch trình:</small><br /><b>{booking.dates?.depart || '—'} → {booking.dates?.ret || '—'}</b></div>
           <div>
             <small style={{ opacity: 0.7 }}>Thanh toán & Voucher:</small><br />
@@ -1025,7 +1025,7 @@ function DashboardSection({ call, onGoto }) {
             </strong>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', marginTop: '4px' }}>
-            <small>Lịch nhận phòng / khởi hành</small>
+            <small>Lịch nhận phòng hôm nay</small>
             <button
               type="button"
               className="primary"
@@ -1101,7 +1101,7 @@ function DashboardSection({ call, onGoto }) {
             <h3 style={{ margin: '0 0 10px 0' }}>Tỷ trọng Doanh thu theo Dịch vụ</h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {(charts?.service_breakdown || []).map((svc) => {
-                const barColor = svc.key === 'hotel' ? '#10b981' : svc.key === 'flight' ? '#3b82f6' : '#f59e0b'
+                const barColor = '#10b981'
                 return (
                   <div key={svc.key}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.84rem', marginBottom: '4px' }}>
