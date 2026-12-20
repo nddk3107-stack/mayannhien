@@ -1,9 +1,9 @@
-// src/components/SearchCard.jsx — Khung Kiểm Tra Tình Trạng Phòng (Availability Form)
+// src/components/SearchCard.jsx — Khung Kiểm Tra Tình Trạng Phòng (Availability Form) cho 1 khách sạn
 import { useState } from 'react'
-import { Search, MapPin } from 'lucide-react'
+import { Search, BedDouble } from 'lucide-react'
 import { todayISO } from '../data/constants.js'
 
-const QUICK_DESTINATIONS = ['Đà Nẵng', 'Phú Quốc', 'Đà Lạt', 'Nha Trang', 'Hà Nội', 'Sa Pa', 'Hạ Long', 'TP.HCM']
+const QUICK_ROOM_TYPES = ['Deluxe', 'Suite', 'View Biển', 'Twin', 'Family', 'Standard']
 
 export function SearchCard({
   keyword,
@@ -37,13 +37,13 @@ export function SearchCard({
 
         <form className="vh-avail-form" onSubmit={onSubmit}>
           <div className="vh-field">
-            <label htmlFor="vh-search-keyword">Điểm Đến / Khách Sạn</label>
+            <label htmlFor="vh-search-keyword">Hạng Phòng / Từ Khóa</label>
             <input
               id="vh-search-keyword"
               type="text"
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
-              placeholder="VD: Đà Nẵng, Phú Quốc, Hà Nội..."
+              placeholder="VD: Deluxe, Suite, View biển..."
               maxLength={80}
             />
           </div>
@@ -104,16 +104,23 @@ export function SearchCard({
 
         <div className="vh-quick-cities">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 600 }}>
-            <MapPin size={14} color="#2ec1ac" /> Khu vực nổi bật:
+            <BedDouble size={14} color="#2ec1ac" /> Gợi ý hạng phòng:
           </span>
-          {QUICK_DESTINATIONS.map((city) => (
+          <button
+            type="button"
+            className={`vh-city-chip ${!keyword ? 'active' : ''}`}
+            onClick={() => setKeyword('')}
+          >
+            Tất cả
+          </button>
+          {QUICK_ROOM_TYPES.map((type) => (
             <button
-              key={city}
+              key={type}
               type="button"
-              className={`vh-city-chip ${keyword === city ? 'active' : ''}`}
-              onClick={() => setKeyword(city)}
+              className={`vh-city-chip ${keyword === type ? 'active' : ''}`}
+              onClick={() => setKeyword(type)}
             >
-              {city}
+              {type}
             </button>
           ))}
         </div>

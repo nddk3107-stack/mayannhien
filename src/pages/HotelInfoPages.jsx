@@ -114,39 +114,35 @@ export function ContactPage({ onNavigate, notify }) {
       </div>
 
       <div className="vh-reach-grid" style={{ marginTop: 18 }}>
-        <div className="vh-map-box">
-          <iframe
-            title="Bản đồ Mây An Nhiên Hotel"
-            className="vh-map-frame"
-            loading="lazy"
-            referrerPolicy="no-referrer-when-downgrade"
-            src="https://www.google.com/maps?q=16.0592,108.2435&z=14&output=embed"
-          />
-
-          <div style={{ padding: '6px 8px' }}>
-            <h3 style={{ margin: '0 0 10px', fontSize: 16 }}>Địa Chỉ Trụ Sở Chính</h3>
-            <p className="vh-contact-link" style={{ marginBottom: 12 }}>
+        <div className="vh-info-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 16 }}>
+          <div>
+            <h3 style={{ margin: '0 0 10px', fontSize: 18 }}>Thông Tin Khách Sạn</h3>
+            <p style={{ margin: '0 0 16px', color: 'var(--text-muted)', fontSize: 14.5, lineHeight: 1.6 }}>
+              Mây An Nhiên Hotel tọa lạc ngay bờ biển Mỹ Khê, thuận tiện di chuyển đến sân bay quốc tế Đà Nẵng và trung tâm thành phố.
+            </p>
+            <h3 style={{ margin: '0 0 10px', fontSize: 16 }}>Địa Chỉ</h3>
+            <p className="vh-contact-link" style={{ marginBottom: 14 }}>
               <MapPin size={16} color="#2ec1ac" /> Đường Võ Nguyên Giáp, Biển Mỹ Khê, Quận Sơn Trà, TP. Đà Nẵng
             </p>
             <h3 style={{ margin: '14px 0 10px', fontSize: 16 }}>Đường Dây Nóng</h3>
             <a className="vh-contact-link" href="tel:19001833">
-              <Phone size={16} color="#2ec1ac" /> +84 1900 1833
+              <Phone size={16} color="#2ec1ac" /> +84 1900 1833 (Lễ tân 24/7)
             </a>
             <a className="vh-contact-link" href="tel:0888131067">
-              <Phone size={16} color="#2ec1ac" /> +84 888 131 067
+              <Phone size={16} color="#2ec1ac" /> +84 888 131 067 (Đặt phòng đoàn)
             </a>
             <a className="vh-contact-link" href="mailto:hotro@mayannhien.vn">
               <Mail size={16} color="#2ec1ac" /> hotro@mayannhien.vn
             </a>
+          </div>
 
-            <div style={{ marginTop: 14 }}>
-              <a className="vh-social-badge" href="#/contact" onClick={(e) => e.preventDefault()}>
-                <Share2 size={15} /> Facebook
-              </a>
-              <a className="vh-social-badge" href="#/contact" onClick={(e) => e.preventDefault()}>
-                <Globe size={15} /> Instagram
-              </a>
-            </div>
+          <div style={{ marginTop: 8 }}>
+            <a className="vh-social-badge" href="#/contact" onClick={(e) => e.preventDefault()}>
+              <Share2 size={15} /> Facebook
+            </a>
+            <a className="vh-social-badge" href="#/contact" onClick={(e) => e.preventDefault()}>
+              <Globe size={15} /> Instagram
+            </a>
           </div>
         </div>
 
@@ -214,7 +210,7 @@ const ABOUT_STATS = [
   { Icon: BedDouble, value: '120+', label: 'Phòng Nghỉ Cao Cấp' },
   { Icon: Users, value: '12.000+', label: 'Khách Hàng Hài Lòng' },
   { Icon: Star, value: '4.9/5', label: 'Đánh Giá Thực Tế' },
-  { Icon: Award, value: '8 Cơ Sở', label: 'Khách Sạn Toàn Quốc' },
+  { Icon: Award, value: '24/7', label: 'Lễ Tân Hỗ Trợ' },
 ]
 
 export function AboutPage({ onNavigate }) {
@@ -235,9 +231,9 @@ export function AboutPage({ onNavigate }) {
 
       <div className="vh-about-hero" style={{ marginTop: 22 }}>
         <div>
-          <h2>Không Gian Nghỉ Dưỡng Chuẩn Mực Tại Việt Nam</h2>
+          <h2>Không Gian Nghỉ Dưỡng Bên Bờ Biển Mỹ Khê</h2>
           <p>
-            Được xây dựng với sứ mệnh mang đến trải nghiệm đặt phòng khách sạn dễ dàng, minh bạch và đáng tin cậy, hệ thống Mây An Nhiên kết nối chuỗi khách sạn và resort cao cấp tại Đà Nẵng, Phú Quốc, Đà Lạt, Nha Trang, Hà Nội, Sa Pa, Hạ Long và TP.HCM.
+            Mây An Nhiên Hotel là khách sạn nghỉ dưỡng 5 sao tọa lạc trên đường Võ Nguyên Giáp, bên bờ biển Mỹ Khê, Đà Nẵng. Chúng tôi được xây dựng với sứ mệnh mang đến trải nghiệm đặt phòng trực tiếp dễ dàng, minh bạch và đáng tin cậy cho mọi du khách.
           </p>
           <p>
             Mọi phòng nghỉ đều được kiểm duyệt chặt chẽ về vệ sinh, nội thất, tiện nghi và chất lượng phục vụ. Hệ thống hỗ trợ xác nhận đặt phòng tức thì, thanh toán VietQR tự động và check-in bằng mã QR tiện lợi tại lễ tân.

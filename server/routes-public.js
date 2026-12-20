@@ -25,7 +25,7 @@ import { adminRouter } from './routes-admin.js'
 import { paymentRouter } from './routes-payment.js'
 import { staffRouter } from './routes-staff.js'
 import { aiRouter } from './routes-ai.js'
-import { ALLOW_LEGACY_IMPORT, IS_PRODUCTION } from './config.js'
+import { ALLOW_LEGACY_IMPORT, IS_PRODUCTION, GOOGLE_CLIENT_ID } from './config.js'
 import { broadcastBookingCreated, broadcastBookingCancelled, pushNotification, realtimeBus, broadcastPaymentReceived } from './realtime.js'
 
 export const publicRouter = Router()
@@ -194,6 +194,81 @@ publicRouter.post('/auth/logout', requireAuth, (req, res) => {
   deleteSession(req.session.token)
   clearSessionCookie(res)
   res.json({ ok: true })
+})
+
+// Cấu hình công khai an toàn cho frontend (không chứa secret).
+publicRouter.get('/config/public', (_req, res) => {
+  res.json({
+    ok: true,
+    googleClientId: GOOGLE_CLIENT_ID || '',
+  })
+})
+
+// Đăng nhập Google OAuth THẬT (xác thực ID Token từ Google Identity Services)
+publicRouter.post('/auth/google', loginIpLimit, async (req, res) => {
+  const credential = typeof req.body?.credential === 'string' ? req.body.credential.trim() : ''
+  if (!GOOGLE_CLIENT_ID) {
+    return bad(res, 'Máy chủ chưa cấu hình GOOGLE_CLIENT_ID trong file .env. Vui lòng thiết lập OAuth Client ID từ Google Cloud Console.', 503)
+  }
+  if (!credential) {
+    return bad(res, 'Thiếu Google ID Token (credential).')
+  }
+
+  let tokenInfo
+  try {
+    const verifyUrl = `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`
+    const response = await fetch(verifyUrl, { method: 'GET' })
+    tokenInfo = await response.json().catch(() => null)
+    if (!response.ok || !tokenInfo) {
+      return bad(res, 'Không thể xác thực tài khoản Google. Vui lòng thử lại.', 401)
+    }
+  } catch (err) {
+    console.error('[auth/google] lỗi gọi tokeninfo:', err?.message || err)
+    return bad(res, 'Không kết nối được tới máy chủ xác thực Google.', 502)
+  }
+
+  if (String(tokenInfo.aud || '') !== GOOGLE_CLIENT_ID) {
+    return bad(res, 'Google Client ID không khớp với hệ thống.', 401)
+  }
+  const emailVerified = tokenInfo.email_verified === 'true' || tokenInfo.email_verified === true
+  const email = String(tokenInfo.email || '').trim().toLowerCase()
+  if (!email || !EMAIL_RE.test(email) || !emailVerified) {
+    return bad(res, 'Email Google chưa được xác minh hoặc không hợp lệ.', 401)
+  }
+
+  const name = txt(tokenInfo.name, 60, 1) || email.split('@')[0]
+  const picture = typeof tokenInfo.picture === 'string' && tokenInfo.picture.startsWith('https://')
+    ? tokenInfo.picture
+    : ''
+
+  let user = findUserByEmail(email)
+  if (!user) {
+    const randomPw = crypto.randomBytes(24).toString('hex')
+    const passwordHash = await hashPassword(randomPw)
+    user = createUser({ email, name, passwordHash, role: 'user', phone: '' })
+    if (picture) {
+      db.prepare('UPDATE users SET avatar_url = ? WHERE id = ?').run(picture, user.id)
+      user = findUserById(user.id)
+    }
+  } else if (!user.avatar_url && picture) {
+    db.prepare('UPDATE users SET avatar_url = ? WHERE id = ?').run(picture, user.id)
+    user = findUserById(user.id)
+  }
+
+  if (Number(user.is_active) !== 1) return bad(res, 'Tài khoản đã bị vô hiệu hóa.', 403)
+
+  const { token, expiresAt } = createSession(user.id)
+  setSessionCookie(res, token, SESSION_TTL_MS)
+  writeAuditLog({
+    actorId: user.id,
+    actorEmail: user.email,
+    action: 'user.login.google',
+    entityType: 'user',
+    entityId: String(user.id),
+    detail: 'Đăng nhập bằng Google OAuth thật',
+    ip: req.ip || '',
+  })
+  res.json({ ok: true, user: publicUser(user), provider: 'google', expiresAt })
 })
 
 // Đăng nhập nhanh qua Google / Facebook (mô phỏng OAuth cho đồ án, tạo phiên thật trong DB)

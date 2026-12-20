@@ -59,12 +59,13 @@ import AiPdfChatPage from './pages/AiPdfChatPage.jsx'
 import StaffScannerPage from './pages/StaffScannerPage.jsx'
 import { FacilitiesPage, ContactPage, AboutPage } from './pages/HotelInfoPages.jsx'
 import FloatingAiWidget from './components/FloatingAiWidget.jsx'
+import AdminRoomModal from './components/AdminRoomModal.jsx'
 
 export default function App() {
   const [page, setPage] = useState(() => pageFromHash())
   const [service, setService] = useState('hotel')
   const [tripType, setTripType] = useState('Lưu trú')
-  const [keyword, setKeyword] = useState('Đà Nẵng')
+  const [keyword, setKeyword] = useState('')
   const [promo, setPromo] = useState(promos[0])
   const [passengers, setPassengers] = useState(2)
   const [toast, setToast] = useState('')
@@ -80,6 +81,7 @@ export default function App() {
   const [trustModal, setTrustModal] = useState(null)
   const [reviewModalHotel, setReviewModalHotel] = useState(null)
   const [sepayBooking, setSepayBooking] = useState(null)
+  const [adminRoomModal, setAdminRoomModal] = useState({ open: false, mode: 'create', room: null })
   const [selectedHotelId, setSelectedHotelId] = useState(loadHotelSelection)
   const [selectedRoomIds, setSelectedRoomIds] = useState(loadRoomSelection)
   const [catalog, setCatalog] = useState({ hotels, promos, rooms: localRooms })
@@ -230,11 +232,15 @@ export default function App() {
     [selectedHotelId, catalog],
   )
 
-  const selectedHotelRooms = useMemo(
-    () => roomsSource.filter((r) => r.hotelId === selectedHotelId),
+  const selectedHotelRooms = useMemo(() => {
+    const rooms = roomsSource.filter((r) => r.hotelId === selectedHotelId)
+    if (!selectedRoomIds?.roomId) return rooms
+    const picked = roomsSource.find((r) => r.id === selectedRoomIds.roomId)
+    if (!picked) return rooms
+    const others = roomsSource.filter((r) => r.id !== picked.id)
+    return [picked, ...others]
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [selectedHotelId, catalog],
-  )
+  }, [selectedHotelId, selectedRoomIds, catalog])
 
   useEffect(() => {
     const onRouteChange = () => setPage(pageFromHash())
@@ -338,11 +344,21 @@ export default function App() {
     openRooms(item)
   }
 
+  const openRoomDetail = (hotel, room) => {
+    const targetHotel = hotel || catalog.hotels[0]
+    if (targetHotel?.id) setSelectedHotelId(targetHotel.id)
+    if (room?.id && targetHotel?.id) {
+      setSelectedRoomIds({ hotelId: targetHotel.id, roomId: room.id })
+    }
+    setPage('rooms')
+  }
+
   const openRoomCheckout = (hotel, room) => {
-    setSelectedHotelId(hotel.id)
-    setSelectedRoomIds({ hotelId: hotel.id, roomId: room.id })
+    const targetHotel = hotel || catalog.hotels[0]
+    setSelectedHotelId(targetHotel.id)
+    setSelectedRoomIds({ hotelId: targetHotel.id, roomId: room.id })
     setPage('checkout-hotel')
-    notify(`Đã chọn ${room.name} tại ${hotel.name}. Vui lòng kiểm tra thông tin xác nhận đặt phòng.`)
+    notify(`Đã chọn ${room.name}. Vui lòng kiểm tra thông tin xác nhận đặt phòng.`)
   }
 
   const quickBookHotel = (hotel) => {
@@ -366,10 +382,6 @@ export default function App() {
   const submitSearch = (event) => {
     if (event?.preventDefault) event.preventDefault()
     const trimmed = keyword.trim()
-    if (!trimmed) {
-      notify('Vui lòng nhập điểm đến hoặc tên khách sạn.')
-      return
-    }
     if (!dates.depart || dates.depart < todayISO) {
       notify('Ngày nhận phòng phải từ hôm nay trở về sau.')
       return
@@ -378,9 +390,9 @@ export default function App() {
       notify('Ngày trả phòng phải sau ngày nhận phòng. Vui lòng chọn lại.')
       return
     }
-    setAppliedSearch({ keyword: trimmed, service: 'hotel', tripType: 'Khách sạn', dates, passengers })
+    setAppliedSearch({ keyword: trimmed, service: 'hotel', tripType: 'Lưu trú', dates, passengers })
     setPage('hotel')
-    notify(`Đang tìm khách sạn cho "${trimmed}"`)
+    notify(trimmed ? `Đang tìm hạng phòng "${trimmed}"` : 'Đang hiển thị tất cả hạng phòng còn trống.')
   }
 
   const refreshBookings = async (email = session?.email) => {
@@ -494,6 +506,56 @@ export default function App() {
     return null
   }
 
+  const handleGoogleCredential = async (credential) => {
+    setBookings([])
+    const res = await apiFetch('/api/auth/google', {
+      method: 'POST',
+      body: { credential },
+    })
+    if (res.networkError) return 'Không kết nối được máy chủ. Vui lòng thử lại.'
+    if (!res.ok) return res.data?.error || 'Đăng nhập Google không thành công.'
+    const user = res.data.user
+    const nextSession = {
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      avatarUrl: user.avatarUrl || user.avatar_url || '',
+      provider: 'google',
+      at: Date.now(),
+    }
+    setSession(nextSession)
+    setLoginOpen(false)
+    setRegisterOpen(false)
+    notify(`Xin chào ${nextSession.name}! Đăng nhập bằng Google thành công.`)
+    await migrateLegacyBookings(nextSession.email)
+    await refreshBookings(nextSession.email)
+    return null
+  }
+
+  const isAdmin = session?.role === 'admin'
+
+  const openAdminAddRoom = () => {
+    setAdminRoomModal({ open: true, mode: 'create', room: null })
+  }
+
+  const openAdminEditRoom = (room) => {
+    if (!room) return
+    setAdminRoomModal({ open: true, mode: 'edit', room })
+  }
+
+  const handleAdminDeleteRoom = async (room) => {
+    if (!room?.id) return
+    const confirmed = window.confirm(`Bạn có chắc muốn xóa (ngừng kinh doanh) phòng "${room.name}"?`)
+    if (!confirmed) return
+    const res = await apiFetch(`/api/admin/rooms/${encodeURIComponent(room.id)}`, { method: 'DELETE' })
+    if (!res.ok) {
+      notify(res.data?.error || 'Không thể xóa phòng.')
+      return
+    }
+    notify(`Đã xóa phòng "${room.name}".`)
+    setCatalogNonce((n) => n + 1)
+  }
+
   const handleSocialLogin = async ({ provider, email, name }) => {
     setBookings([])
     const res = await apiFetch('/api/auth/social', {
@@ -587,8 +649,19 @@ export default function App() {
           onClose={() => setLoginOpen(false)}
           onLogin={handleLogin}
           onSocialLogin={handleSocialLogin}
+          onGoogleCredential={handleGoogleCredential}
           onPhoneLogin={handlePhoneLogin}
           onSwitchToRegister={() => { setLoginOpen(false); setRegisterOpen(true) }}
+        />
+        <AdminRoomModal
+          open={adminRoomModal.open}
+          mode={adminRoomModal.mode}
+          room={adminRoomModal.room}
+          defaultHotelId={catalog.hotels[0]?.id || 'hotel-1'}
+          hotels={catalog.hotels}
+          onClose={() => setAdminRoomModal({ open: false, mode: 'create', room: null })}
+          onSaved={() => setCatalogNonce((n) => n + 1)}
+          notify={notify}
         />
         <RegisterModal
           open={registerOpen}
@@ -669,22 +742,32 @@ export default function App() {
               onOpenSecurity={() => setTrustModal('security')}
               onOpenSupport={() => setTrustModal('support')}
               onOpenPromos={() => document.querySelector('#promo-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              onChooseRoom={openRoomDetail}
+              onQuickBookRoom={openRoomCheckout}
               onChooseItem={chooseItem}
               onQuickBook={quickBookHotel}
               onOpenReviews={setReviewModalHotel}
+              isAdmin={isAdmin}
+              onAdminAddRoom={openAdminAddRoom}
+              onAdminEditRoom={openAdminEditRoom}
+              onAdminDeleteRoom={handleAdminDeleteRoom}
             />
           )}
 
           {page === 'hotel' && (
             <HotelPage
-              onChoose={openRooms}
-              onQuickBook={quickBookHotel}
+              onChooseRoom={openRoomDetail}
+              onQuickBookRoom={openRoomCheckout}
               onOpenReviews={setReviewModalHotel}
               onNavigate={setPage}
               filters={filters}
               setFilters={setFilters}
               search={appliedSearch}
               onClearSearch={() => setAppliedSearch(null)}
+              isAdmin={isAdmin}
+              onAdminAddRoom={openAdminAddRoom}
+              onAdminEditRoom={openAdminEditRoom}
+              onAdminDeleteRoom={handleAdminDeleteRoom}
             />
           )}
 
@@ -703,6 +786,9 @@ export default function App() {
               onBack={() => setPage('hotel')}
               onHome={() => setPage('home')}
               onPick={openRoomCheckout}
+              isAdmin={isAdmin}
+              onAdminEditRoom={openAdminEditRoom}
+              onAdminDeleteRoom={handleAdminDeleteRoom}
             />
           )}
 

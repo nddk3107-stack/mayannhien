@@ -100,8 +100,11 @@ function MayAnNhienSuccessShieldCard({ onDismiss }) {
   )
 }
 
-export function LoginModal({ open, onClose, onLogin, onSocialLogin, onPhoneLogin, onSwitchToRegister }) {
-  const [authTab, setAuthTab] = useState('email') // email | google | facebook | phone | forgot
+export function LoginModal({ open, onClose, onLogin, onSocialLogin, onGoogleCredential, onPhoneLogin, onSwitchToRegister }) {
+  const [authTab, setAuthTab] = useState('email') // email | google | phone | forgot
+  const [googleClientId, setGoogleClientId] = useState('')
+  const [googleConfigLoaded, setGoogleConfigLoaded] = useState(false)
+  const googleBtnRef = useRef(null)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [socialEmail, setSocialEmail] = useState('')
@@ -121,6 +124,76 @@ export function LoginModal({ open, onClose, onLogin, onSocialLogin, onPhoneLogin
   const [busy, setBusy] = useState(false)
   const [showSuccess, setShowSuccess] = useState(false)
   const successTimerRef = useRef(null)
+
+  useEffect(() => {
+    if (!open) return undefined
+    let active = true
+    apiFetch('/api/config/public')
+      .then((res) => {
+        if (!active) return
+        const id = res?.data?.googleClientId || import.meta.env.VITE_GOOGLE_CLIENT_ID || ''
+        setGoogleClientId(String(id).trim())
+        setGoogleConfigLoaded(true)
+      })
+      .catch(() => {
+        if (!active) return
+        setGoogleClientId(String(import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim())
+        setGoogleConfigLoaded(true)
+      })
+    return () => { active = false }
+  }, [open])
+
+  useEffect(() => {
+    if (!open || authTab !== 'google' || !googleClientId || !googleBtnRef.current) return undefined
+    let cancelled = false
+    const tryRender = () => {
+      if (cancelled || !googleBtnRef.current) return
+      const g = window.google?.accounts?.id
+      if (!g) return false
+      googleBtnRef.current.innerHTML = ''
+      g.initialize({
+        client_id: googleClientId,
+        callback: async (response) => {
+          if (!response?.credential || cancelled) return
+          setBusy(true)
+          setError('')
+          try {
+            const msg = onGoogleCredential
+              ? await onGoogleCredential(response.credential)
+              : 'Chưa kết nối xử lý đăng nhập Google.'
+            if (msg) setError(msg)
+            else triggerSuccessOverlay()
+          } catch {
+            setError('Đăng nhập Google không thành công. Vui lòng thử lại.')
+          } finally {
+            setBusy(false)
+          }
+        },
+        ux_mode: 'popup',
+      })
+      g.renderButton(googleBtnRef.current, {
+        theme: 'outline',
+        size: 'large',
+        width: 340,
+        text: 'continue_with',
+        shape: 'rectangular',
+        locale: 'vi',
+      })
+      return true
+    }
+
+    if (!tryRender()) {
+      const timer = window.setInterval(() => {
+        if (tryRender()) window.clearInterval(timer)
+      }, 250)
+      return () => {
+        cancelled = true
+        window.clearInterval(timer)
+      }
+    }
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, authTab, googleClientId])
 
   useEffect(() => {
     return () => {
@@ -149,13 +222,6 @@ export function LoginModal({ open, onClose, onLogin, onSocialLogin, onPhoneLogin
     setAuthTab(next)
     setError('')
     setForgotSuccess('')
-    if (next === 'google' && !socialEmail) {
-      setSocialEmail('khachhang.google@gmail.com')
-      setSocialName('Người dùng Google')
-    } else if (next === 'facebook' && !socialEmail) {
-      setSocialEmail('khachhang.fb@facebook.com')
-      setSocialName('Người dùng Facebook')
-    }
   }
 
   const handleSendForgotOtp = async () => {
@@ -343,16 +409,12 @@ export function LoginModal({ open, onClose, onLogin, onSocialLogin, onPhoneLogin
               <Plane size={18} strokeWidth={1.8} />
             </span>
             <h2>Đăng nhập Mây An Nhiên</h2>
-            <p className="login-sub">Chọn đăng nhập bằng Google, Facebook, Số điện thoại hoặc Email.</p>
+            <p className="login-sub">Chọn đăng nhập bằng Google, Số điện thoại hoặc Email.</p>
 
-            <div className="social-login-section">
+            <div className="social-login-section two-col">
               <button type="button" className={`social-btn google ${authTab === 'google' ? 'active' : ''}`} onClick={() => switchTab('google')}>
                 <svg viewBox="0 0 24 24" width="18" height="18"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" /><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" /><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" /><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" /></svg>
                 Google
-              </button>
-              <button type="button" className={`social-btn facebook ${authTab === 'facebook' ? 'active' : ''}`} onClick={() => switchTab('facebook')}>
-                <svg viewBox="0 0 24 24" width="18" height="18"><path fill="#fff" d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" /></svg>
-                Facebook
               </button>
               <button type="button" className={`social-btn phone ${authTab === 'phone' ? 'active' : ''}`} onClick={() => switchTab('phone')}>
                 <Smartphone size={18} strokeWidth={1.8} />
@@ -360,40 +422,45 @@ export function LoginModal({ open, onClose, onLogin, onSocialLogin, onPhoneLogin
               </button>
             </div>
 
-            {(authTab === 'google' || authTab === 'facebook') && (
-              <form onSubmit={handleSocialSubmit} className="social-inline-form" noValidate>
+            {authTab === 'google' && (
+              <div className="social-inline-form">
                 <div className="social-inline-head">
                   <b style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                    {authTab === 'google' ? <Globe size={16} strokeWidth={1.8} /> : <Share2 size={16} strokeWidth={1.8} />}
-                    <span>{authTab === 'google' ? 'Liên kết tài khoản Google' : 'Liên kết tài khoản Facebook'}</span>
+                    <Globe size={16} strokeWidth={1.8} />
+                    <span>Đăng nhập bằng tài khoản Google</span>
                   </b>
                   <button type="button" className="login-link" onClick={() => switchTab('email')}>Dùng Email</button>
                 </div>
-                <label className="login-field">
-                  <span>Email {authTab === 'google' ? 'Google' : 'Facebook'}</span>
-                  <input
-                    type="email"
-                    value={socialEmail}
-                    maxLength={80}
-                    placeholder="ban@gmail.com"
-                    onChange={(e) => { setSocialEmail(e.target.value); setError('') }}
-                  />
-                </label>
-                <label className="login-field">
-                  <span>Tên hiển thị</span>
-                  <input
-                    type="text"
-                    value={socialName}
-                    maxLength={60}
-                    placeholder="Nguyễn Văn An"
-                    onChange={(e) => setSocialName(e.target.value)}
-                  />
-                </label>
+
+                {!googleConfigLoaded ? (
+                  <p style={{ margin: '10px 0', fontSize: 13.5, color: '#64748b' }}>Đang kiểm tra cấu hình Google OAuth…</p>
+                ) : googleClientId ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, padding: '10px 0' }}>
+                    <div ref={googleBtnRef} style={{ minHeight: 44, display: 'flex', justifyContent: 'center' }} />
+                    <small style={{ color: '#64748b', textAlign: 'center', fontSize: 12.5 }}>
+                      Hỗ trợ mọi tài khoản Gmail cá nhân của bạn và khách hàng.
+                    </small>
+                  </div>
+                ) : (
+                  <div style={{
+                    background: '#fffbeb',
+                    border: '1px solid #fcd34d',
+                    borderRadius: 8,
+                    padding: '12px 14px',
+                    fontSize: 13,
+                    color: '#92400e',
+                    lineHeight: 1.55,
+                  }}>
+                    <strong>Chưa cấu hình Google OAuth Client ID</strong>
+                    <p style={{ margin: '6px 0 0' }}>
+                      Để bật đăng nhập bằng Gmail thật, tạo OAuth 2.0 Client ID (Web) tại Google Cloud Console, thêm Authorized JavaScript origin <code>{typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5175'}</code>, rồi điền <code>GOOGLE_CLIENT_ID=...</code> vào file <code>.env</code> và khởi động lại server.
+                    </p>
+                  </div>
+                )}
+
+                {busy && <p style={{ margin: '8px 0 0', fontSize: 13, color: '#0d9488', textAlign: 'center' }}>Đang xác thực với Google…</p>}
                 {error && <p className="login-error" role="alert">{error}</p>}
-                <button className="login-submit tvlk-auth-primary-btn" type="submit" disabled={busy}>
-                  {busy ? 'Đang liên kết…' : `Tiếp tục với ${authTab === 'google' ? 'Google' : 'Facebook'}`}
-                </button>
-              </form>
+              </div>
             )}
 
             {authTab === 'phone' && (
@@ -671,7 +738,7 @@ export function RegisterModal({ open, onClose, onRegister, onSocialLogin, onSwit
 
           {onSocialLogin && (
             <>
-              <div className="social-login-section two-col">
+              <div className="social-login-section" style={{ gridTemplateColumns: '1fr' }}>
                 <button
                   type="button"
                   className="social-btn google"
@@ -679,14 +746,6 @@ export function RegisterModal({ open, onClose, onRegister, onSocialLogin, onSwit
                 >
                   <svg viewBox="0 0 24 24" width="18" height="18"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" /><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" /><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" /><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" /></svg>
                   Google
-                </button>
-                <button
-                  type="button"
-                  className="social-btn facebook"
-                  onClick={() => onSocialLogin({ provider: 'facebook', email: 'thanhvien.fb@facebook.com', name: 'Thành viên Facebook' })}
-                >
-                  <svg viewBox="0 0 24 24" width="18" height="18"><path fill="#fff" d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" /></svg>
-                  Facebook
                 </button>
               </div>
               <div className="login-divider"><span>hoặc tạo tài khoản bằng email</span></div>

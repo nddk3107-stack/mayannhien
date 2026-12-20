@@ -11,15 +11,15 @@ const CSP_DIRECTIVES = [
   "form-action 'self'",
   "frame-ancestors 'none'",
   "object-src 'none'",
-  // Vite build dùng module script ngoài -> không cần 'unsafe-inline' cho script.
-  "script-src 'self'",
-  // CSS inline trong <style> của React + style attributes + Google Fonts -> cần cho phép.
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  // Vite build dùng module script ngoài + Google Identity Services cho đăng nhập Google thật.
+  "script-src 'self' https://accounts.google.com",
+  // CSS inline trong <style> của React + style attributes + Google Fonts + GIS styles.
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com",
   // Ảnh từ CDN bên ngoài (ảnh khách sạn/đại lý) và data: avatar.
   "img-src 'self' data: https: blob:",
   "font-src 'self' data: https://fonts.gstatic.com",
-  // Cho phép nhúng Google Maps trong modal bản đồ và trang liên hệ.
-  "frame-src 'self' https://www.google.com https://maps.google.com",
+  // Cho phép popup/iframe Google Identity Services.
+  "frame-src 'self' https://accounts.google.com https://www.google.com https://maps.google.com",
   // Kết nối tới API cùng origin + WebSocket realtime (ws/wss).
   "connect-src 'self' ws: wss: https:",
   "media-src 'self' https: blob: mediastream:",
@@ -35,7 +35,8 @@ export function securityHeaders(req, res, next) {
   res.set('X-Frame-Options', 'DENY')
   res.set('Referrer-Policy', 'strict-origin-when-cross-origin')
   res.set('Permissions-Policy', 'geolocation=(self), microphone=(), camera=(self), payment=()')
-  res.set('Cross-Origin-Opener-Policy', 'same-origin')
+  // same-origin-allow-popups cần thiết để popup đăng nhập Google OAuth trả credential về trang.
+  res.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups')
   res.set('Cross-Origin-Resource-Policy', 'same-origin')
   res.set('Content-Security-Policy', CSP_DIRECTIVES)
   // HSTS chỉ có ý nghĩa qua HTTPS -> chỉ bật ở production.

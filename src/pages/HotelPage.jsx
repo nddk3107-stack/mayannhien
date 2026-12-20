@@ -1,100 +1,89 @@
-// src/pages/HotelPage.jsx — Trang Danh sách Phòng & Khách sạn (Vinh Hotel Style)
-import { useContext, useEffect, useMemo, useState } from 'react'
-import { MapPin, Navigation, Star, MessageSquare } from 'lucide-react'
+// src/pages/HotelPage.jsx — Trang Danh sách Hạng Phòng của 1 Khách sạn (Mây An Nhiên Hotel)
+import { useContext, useMemo, useState } from 'react'
+import { BedDouble, Maximize2, Star, MessageSquare, Users, Pencil, Plus, Trash2 } from 'lucide-react'
 import { CatalogCtx } from '../data/CatalogContext.js'
-import {
-  calculateDistanceKm,
-  formatCurrency,
-  formatDistance,
-  getHotelCoords,
-} from '../data/constants.js'
+import { formatCurrency, localRooms } from '../data/constants.js'
 import {
   EmptyResult,
   FilterPanel,
-  InteractiveMapModal,
   SearchSummary,
   SkeletonList,
 } from '../components/SharedUI.jsx'
 
-const BASE_SORT_OPTIONS = [
+const SORT_OPTIONS = [
   { id: 'popular', label: 'Phổ biến nhất' },
   { id: 'price-asc', label: 'Giá thấp nhất' },
   { id: 'price-desc', label: 'Giá cao nhất' },
-  { id: 'rating-desc', label: 'Đánh giá cao nhất' },
 ]
 
+function getRoomBg(room, hotel) {
+  if (Array.isArray(room?.images) && room.images[0]) {
+    return `url(${room.images[0]})`
+  }
+  return hotel?.image || 'url(https://images.unsplash.com/photo-1611892440504-42a792e24d32?auto=format&fit=crop&w=900&q=85)'
+}
+
 export function HotelPage({
-  onChoose,
-  onQuickBook,
+  onChooseRoom,
+  onQuickBookRoom,
   onOpenReviews,
   onNavigate,
   filters,
   setFilters,
   search,
   onClearSearch,
+  isAdmin,
+  onAdminAddRoom,
+  onAdminEditRoom,
+  onAdminDeleteRoom,
 }) {
   const { catalog, catalogStatus } = useContext(CatalogCtx)
   const [sortBy, setSortBy] = useState('popular')
-  const [isMapModalOpen, setIsMapModalOpen] = useState(false)
   const keyword = (search?.keyword || '').trim().toLowerCase()
 
-  useEffect(() => {
-    if (filters.userLocation && sortBy === 'popular') {
-      const timer = setTimeout(() => setSortBy('distance-asc'), 0)
-      return () => clearTimeout(timer)
-    }
-  }, [filters.userLocation, sortBy])
+  const roomsSource = useMemo(
+    () => (Array.isArray(catalog?.rooms) && catalog.rooms.length > 0 ? catalog.rooms : localRooms),
+    [catalog?.rooms],
+  )
+  const hotelsSource = useMemo(() => catalog?.hotels || [], [catalog?.hotels])
 
-  const hotelsWithDistance = useMemo(() => {
-    const loc = filters.userLocation
-    return catalog.hotels.map((hotel) => {
-      if (!loc) return hotel
-      const coords = getHotelCoords(hotel)
-      const dist = calculateDistanceKm(loc.lat, loc.lng, coords.lat, coords.lng)
-      return { ...hotel, distanceKm: dist }
+  const filteredRooms = useMemo(() => {
+    const base = roomsSource.filter((room) => {
+      const parentHotel = hotelsSource.find((h) => h.id === room.hotelId) || hotelsSource[0]
+      const totalCapacity = (room.maxAdults || 2) + (room.maxChildren || 0)
+      const searchable = `${room.name} ${room.bedType || ''} ${(room.amenities || []).join(' ')}`.toLowerCase()
+
+      return (
+        room.price <= filters.maxPrice
+        && (!filters.freeCancel || room.freeCancellation)
+        && (!filters.central || room.breakfast)
+        && (!filters.promoOnly || parentHotel?.hasPromo || room.freeCancellation)
+        && (!filters.highRating || totalCapacity >= 3)
+        && (!keyword || searchable.includes(keyword))
+      )
     })
-  }, [catalog.hotels, filters.userLocation])
-
-  const sortOptions = useMemo(() => {
-    const list = [...BASE_SORT_OPTIONS]
-    if (filters.userLocation) {
-      list.unshift({ id: 'distance-asc', label: 'Gần tôi nhất' })
-    }
-    return list
-  }, [filters.userLocation])
-
-  const filteredHotels = useMemo(() => {
-    const base = hotelsWithDistance.filter((hotel) => (
-      hotel.price <= filters.maxPrice
-      && (!filters.promoOnly || hotel.hasPromo || hotel.promo)
-      && (!filters.freeCancel || (hotel.perks || []).includes('Miễn phí hủy'))
-      && (!filters.highRating || hotel.rating >= 8.5)
-      && (!filters.central || (hotel.perks || []).includes('Trung tâm') || hotel.location.includes('Trung tâm'))
-      && (!keyword || `${hotel.name} ${hotel.location}`.toLowerCase().includes(keyword))
-    ))
 
     const sorted = [...base]
-    if (sortBy === 'distance-asc') {
-      sorted.sort((a, b) => (a.distanceKm ?? 999999) - (b.distanceKm ?? 999999))
-    } else if (sortBy === 'price-asc') {
+    if (sortBy === 'price-asc') {
       sorted.sort((a, b) => a.price - b.price)
     } else if (sortBy === 'price-desc') {
       sorted.sort((a, b) => b.price - a.price)
-    } else if (sortBy === 'rating-desc') {
-      sorted.sort((a, b) => (b.rating || 0) - (a.rating || 0))
     }
     return sorted
-  }, [hotelsWithDistance, filters, keyword, sortBy])
+  }, [roomsSource, hotelsSource, filters, keyword, sortBy])
 
   return (
     <section className="vh-container" style={{ paddingTop: 12 }}>
       <div className="vh-page-header centered">
         <h1>Phòng Của Chúng Tôi</h1>
         <div className="vh-hline" />
+        <p className="vh-section-sub">
+          Khám phá các hạng phòng nghỉ dưỡng tại Mây An Nhiên Hotel — Biển Mỹ Khê, Đà Nẵng.
+        </p>
         <nav className="vh-breadcrumb" aria-label="Breadcrumb" style={{ justifyContent: 'center', marginTop: 14 }}>
           <button type="button" onClick={() => onNavigate?.('home')}>Trang Chủ</button>
           <span>&gt;</span>
-          <span className="current">{search?.keyword ? `Phòng tại ${search.keyword}` : 'Danh Sách Phòng'}</span>
+          <span className="current">{search?.keyword ? `Phòng: ${search.keyword}` : 'Danh Sách Phòng'}</span>
         </nav>
       </div>
 
@@ -104,28 +93,20 @@ export function HotelPage({
         <FilterPanel
           filters={filters}
           setFilters={setFilters}
-          onOpenMapModal={() => setIsMapModalOpen(true)}
-          hotels={hotelsWithDistance}
         />
 
         <div className="man-hotel-results-col">
           <div className="man-sort-bar" style={{ marginBottom: 18 }}>
             <div className="man-sort-count">
-              <strong>Tìm thấy {filteredHotels.length} khách sạn &amp; hạng phòng phù hợp</strong>
+              <strong>Tìm thấy {filteredRooms.length} hạng phòng phù hợp</strong>
               <div className="man-sort-subrow">
-                <small>Giá hiển thị đã bao gồm thuế &amp; phí dịch vụ</small>
-                {filters.userLocation && (
-                  <span className="man-sort-loc-pill">
-                    <Navigation size={12} strokeWidth={2} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                    Vị trí: <b>{filters.userLocation.cityName}</b>
-                  </span>
-                )}
+                <small>Giá hiển thị chưa bao gồm mã giảm giá (nếu có) · Mây An Nhiên Hotel</small>
               </div>
             </div>
             <div className="man-sort-controls">
               <span className="man-sort-label">Sắp xếp:</span>
-              <div className="man-sort-pills" role="group" aria-label="Sắp xếp khách sạn">
-                {sortOptions.map((opt) => (
+              <div className="man-sort-pills" role="group" aria-label="Sắp xếp hạng phòng">
+                {SORT_OPTIONS.map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
@@ -135,6 +116,16 @@ export function HotelPage({
                     {opt.label}
                   </button>
                 ))}
+                {isAdmin && (
+                  <button
+                    type="button"
+                    className="vh-btn-teal"
+                    style={{ padding: '6px 14px', fontSize: 13 }}
+                    onClick={onAdminAddRoom}
+                  >
+                    <Plus size={14} /> Thêm Phòng
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -142,29 +133,44 @@ export function HotelPage({
           <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             {catalogStatus === 'loading' ? (
               <SkeletonList count={3} />
-            ) : filteredHotels.length > 0 ? (
-              filteredHotels.map((hotel) => {
-                const stars = Math.min(5, Math.max(1, Number(hotel.stars) || 5))
+            ) : filteredRooms.length > 0 ? (
+              filteredRooms.map((room) => {
+                const parentHotel = hotelsSource.find((h) => h.id === room.hotelId) || hotelsSource[0]
                 return (
-                  <article key={hotel.id} className="vh-hotel-row-card">
-                    <div className="vh-hotel-row-img" style={{ backgroundImage: hotel.image }}>
-                      {hotel.hasPromo && <span className="vh-room-promo-tag">Ưu Đãi</span>}
+                  <article key={room.id} className="vh-hotel-row-card">
+                    <div
+                      className="vh-hotel-row-img"
+                      style={{
+                        backgroundImage: getRoomBg(room, parentHotel),
+                        backgroundSize: 'cover',
+                        backgroundPosition: 'center',
+                      }}
+                    >
+                      {room.freeCancellation && <span className="vh-room-promo-tag">Miễn Phí Hủy</span>}
                     </div>
 
                     <div className="vh-hotel-row-info">
-                      <h3>{hotel.name}</h3>
-                      <div className="vh-hotel-row-loc">
-                        <MapPin size={14} color="#2ec1ac" />
-                        <span>{hotel.location}</span>
-                        {hotel.distanceKm != null && (
-                          <span> · Cách bạn {formatDistance(hotel.distanceKm)}</span>
-                        )}
+                      <h3>{room.name}</h3>
+                      <div className="vh-hotel-row-loc" style={{ flexWrap: 'wrap', gap: 12 }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          <BedDouble size={14} color="#2ec1ac" /> {room.bedType || '1 giường đôi lớn'}
+                        </span>
+                        {room.sizeSqm ? (
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                            <Maximize2 size={13} color="#2ec1ac" /> {room.sizeSqm} m²
+                          </span>
+                        ) : null}
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          <Users size={13} color="#2ec1ac" /> Tối đa {room.maxAdults || 2} người lớn{room.maxChildren > 0 ? `, ${room.maxChildren} trẻ em` : ''}
+                        </span>
                       </div>
 
                       <div className="vh-meta-block">
-                        <h4>Tiện Nghi Nổi Bật</h4>
+                        <h4>Tiện Nghi &amp; Chính Sách</h4>
                         <div className="vh-pills">
-                          {(hotel.perks || []).map((perk) => (
+                          {room.breakfast && <span className="badge ok">Bao gồm bữa sáng</span>}
+                          {room.freeCancellation && <span className="badge ok">Hoàn hủy miễn phí</span>}
+                          {(room.amenities || []).slice(0, 4).map((perk) => (
                             <span key={perk} className="vh-pill">{perk}</span>
                           ))}
                         </div>
@@ -173,15 +179,15 @@ export function HotelPage({
                       <div className="vh-meta-block" style={{ marginBottom: 0 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
                           <div className="vh-stars">
-                            {Array.from({ length: stars }).map((_, idx) => (
+                            {Array.from({ length: 5 }).map((_, idx) => (
                               <Star key={idx} size={14} fill="#f59e0b" color="#f59e0b" />
                             ))}
-                            <span className="vh-stars-score">{hotel.rating}/10</span>
+                            <span className="vh-stars-score">{parentHotel?.rating || 9.2}/10</span>
                           </div>
-                          {onOpenReviews && (
+                          {onOpenReviews && parentHotel && (
                             <button
                               type="button"
-                              onClick={() => onOpenReviews(hotel)}
+                              onClick={() => onOpenReviews(parentHotel)}
                               style={{
                                 border: 0,
                                 background: 'transparent',
@@ -204,14 +210,14 @@ export function HotelPage({
 
                     <div className="vh-hotel-row-cta">
                       <div className="vh-hotel-row-price">
-                        {formatCurrency(hotel.price)}
+                        {formatCurrency(room.price)}
                         <small>mỗi đêm</small>
                       </div>
                       <button
                         type="button"
                         className="vh-btn-teal"
                         style={{ width: '100%' }}
-                        onClick={() => (onQuickBook ? onQuickBook(hotel) : onChoose(hotel))}
+                        onClick={() => onQuickBookRoom?.(parentHotel, room)}
                       >
                         Đặt Ngay
                       </button>
@@ -219,28 +225,65 @@ export function HotelPage({
                         type="button"
                         className="vh-btn-outline"
                         style={{ width: '100%' }}
-                        onClick={() => onChoose(hotel)}
+                        onClick={() => onChooseRoom?.(parentHotel, room)}
                       >
                         Xem Chi Tiết
                       </button>
+                      {isAdmin && (
+                        <div style={{ display: 'flex', gap: 6, width: '100%' }}>
+                          <button
+                            type="button"
+                            onClick={() => onAdminEditRoom?.(room)}
+                            style={{
+                              flex: 1,
+                              border: '1px solid #2ec1ac',
+                              background: 'rgba(46, 193, 172, 0.08)',
+                              color: '#0f766e',
+                              borderRadius: 6,
+                              padding: '6px 8px',
+                              fontSize: 12.5,
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: 4,
+                            }}
+                          >
+                            <Pencil size={13} /> Sửa/Ảnh
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onAdminDeleteRoom?.(room)}
+                            style={{
+                              border: '1px solid #fecaca',
+                              background: '#fef2f2',
+                              color: '#dc2626',
+                              borderRadius: 6,
+                              padding: '6px 8px',
+                              fontSize: 12.5,
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: 4,
+                            }}
+                          >
+                            <Trash2 size={13} /> Xóa
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </article>
                 )
               })
             ) : (
-              <EmptyResult text="Không có phòng hoặc khách sạn phù hợp. Hãy thử từ khóa khác hoặc đặt lại bộ lọc." />
+              <EmptyResult text="Không có hạng phòng phù hợp. Hãy thử từ khóa khác hoặc đặt lại bộ lọc." />
             )}
           </div>
         </div>
       </div>
-
-      <InteractiveMapModal
-        isOpen={isMapModalOpen}
-        onClose={() => setIsMapModalOpen(false)}
-        hotels={hotelsWithDistance}
-        userLocation={filters.userLocation}
-        onChooseHotel={onChoose}
-      />
     </section>
   )
 }

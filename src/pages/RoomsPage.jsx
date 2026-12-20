@@ -11,12 +11,14 @@ import {
   KeyRound,
   Lock,
   MapPin,
+  Pencil,
   Refrigerator,
   ShowerHead,
   Snowflake,
   Sofa,
   Sparkles,
   Star,
+  Trash2,
   Tv,
   Wifi,
   Wind,
@@ -110,14 +112,14 @@ export function AmenityGroups({ amenities }) {
   )
 }
 
-export default function RoomsPage({ hotel, rooms, loading, session, onBack, onPick, onHome }) {
-  if (!hotel) {
+export default function RoomsPage({ hotel, rooms, loading, session, onBack, onPick, onHome, isAdmin, onAdminEditRoom, onAdminDeleteRoom }) {
+  if (!hotel && (!rooms || rooms.length === 0)) {
     return (
       <section className="vh-container" style={{ paddingTop: 32 }}>
         <div className="empty-bookings">
           <span><BedDouble size={36} strokeWidth={1.8} /></span>
-          <h2>Bạn chưa chọn khách sạn</h2>
-          <p>Hãy chọn một khách sạn để xem danh sách hạng phòng còn trống.</p>
+          <h2>Bạn chưa chọn hạng phòng</h2>
+          <p>Hãy chọn một hạng phòng để xem thông tin chi tiết và tiện nghi.</p>
           <div className="empty-actions">
             <button type="button" className="vh-btn-teal" onClick={onBack}>Xem Danh Sách Phòng</button>
           </div>
@@ -126,19 +128,23 @@ export default function RoomsPage({ hotel, rooms, loading, session, onBack, onPi
     )
   }
 
+  const featuredRoom = rooms?.[0] || null
+  const displayTitle = featuredRoom?.name || hotel?.name || 'Chi Tiết Phòng'
+  const otherRooms = (rooms || []).slice(1)
+
   return (
     <section className="vh-container" style={{ paddingTop: 8 }}>
       <div className="vh-page-header">
         <button type="button" className="back-btn" onClick={onBack}>
           <ArrowLeft size={16} strokeWidth={1.8} /> Quay Lại Danh Sách Phòng
         </button>
-        <h1>{hotel.name}</h1>
+        <h1>{displayTitle}</h1>
         <nav className="vh-breadcrumb" aria-label="Breadcrumb">
           <button type="button" onClick={() => (onHome ? onHome() : onBack())}>Trang Chủ</button>
           <span>&gt;</span>
           <button type="button" onClick={onBack}>Phòng</button>
           <span>&gt;</span>
-          <span className="current">{hotel.name}</span>
+          <span className="current">{displayTitle}</span>
         </nav>
       </div>
 
@@ -147,14 +153,14 @@ export default function RoomsPage({ hotel, rooms, loading, session, onBack, onPi
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
             <span className="vh-stars">
-              {Array.from({ length: Number(hotel.stars) || 5 }).map((_, idx) => (
+              {Array.from({ length: Number(hotel?.stars) || 5 }).map((_, idx) => (
                 <Star key={idx} size={15} fill="#f59e0b" color="#f59e0b" />
               ))}
             </span>
-            <strong style={{ fontSize: 14 }}>{hotel.rating}/10 · Xuất sắc</strong>
+            <strong style={{ fontSize: 14 }}>{hotel?.rating || 9.2}/10 · Mây An Nhiên Hotel</strong>
           </div>
           <p style={{ margin: 0, color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14.5 }}>
-            <MapPin size={15} color="#2ec1ac" /> {hotel.location}
+            <MapPin size={15} color="#2ec1ac" /> Đường Võ Nguyên Giáp, Biển Mỹ Khê, Quận Sơn Trà, TP. Đà Nẵng
           </p>
         </div>
         <div className="vh-pills">
@@ -164,72 +170,153 @@ export default function RoomsPage({ hotel, rooms, loading, session, onBack, onPi
         </div>
       </div>
 
-      <h2 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 18px', textTransform: 'uppercase' }}>
-        Các Hạng Phòng Hiện Có
-      </h2>
+      {loading ? (
+        <SkeletonList count={2} label="Đang tải thông tin phòng..." />
+      ) : featuredRoom ? (
+        <div className="vh-info-card" style={{ marginBottom: 32, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 24, alignItems: 'start' }}>
+          <RoomGallery hotel={hotel} room={featuredRoom} />
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 20, marginBottom: 36 }}>
-        {loading ? (
-          <SkeletonList count={2} label="Đang tải danh sách phòng..." />
-        ) : rooms.length === 0 ? (
-          <div className="vh-info-card" style={{ textAlign: 'center', padding: 36 }}>
-            <strong>Chưa có phòng nào</strong>
-            <p style={{ color: 'var(--text-muted)' }}>Khách sạn này hiện đang cập nhật hạng phòng. Vui lòng chọn cơ sở khác.</p>
+          <div>
+            <h2 style={{ margin: '0 0 8px', fontSize: 24 }}>{featuredRoom.name}</h2>
+            <p className="vh-room-price" style={{ fontSize: 22, marginBottom: 14 }}>
+              {formatCurrency(featuredRoom.price)} <span>/ đêm</span>
+            </p>
+            <p style={{ margin: '0 0 14px', color: 'var(--text-muted)', fontSize: 14.5 }}>
+              <BedDouble size={15} style={{ verticalAlign: 'middle', marginRight: 5 }} />
+              {featuredRoom.bedType}{featuredRoom.sizeSqm ? ` · ${featuredRoom.sizeSqm} m²` : ''} · Tối đa {featuredRoom.maxAdults} người lớn{featuredRoom.maxChildren > 0 ? `, ${featuredRoom.maxChildren} trẻ em` : ''}
+            </p>
+            <div className="vh-pills" style={{ marginBottom: 16 }}>
+              {featuredRoom.breakfast && <span className="badge ok">Bao gồm bữa sáng</span>}
+              {featuredRoom.freeCancellation && <span className="badge ok">Hoàn hủy miễn phí</span>}
+              <span className="vh-pill">Nhận phòng {featuredRoom.checkinTime || '14:00'} · Trả phòng {featuredRoom.checkoutTime || '12:00'}</span>
+            </div>
+
+            <AmenityGroups amenities={featuredRoom.amenities} />
+
+            <div style={{ marginTop: 20, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="vh-btn-teal"
+                style={{ minHeight: 44, padding: '0 28px' }}
+                onClick={() => onPick(hotel, featuredRoom)}
+              >
+                Đặt Phòng Này
+              </button>
+              <button type="button" className="vh-btn-outline" onClick={onBack}>
+                Xem Hạng Phòng Khác
+              </button>
+              {isAdmin && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onAdminEditRoom?.(featuredRoom)}
+                    style={{
+                      minHeight: 44,
+                      padding: '0 18px',
+                      border: '1px solid #2ec1ac',
+                      background: 'rgba(46, 193, 172, 0.1)',
+                      color: '#0f766e',
+                      borderRadius: 6,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                    }}
+                  >
+                    <Pencil size={15} /> Sửa thông tin &amp; Thêm ảnh phòng
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onAdminDeleteRoom?.(featuredRoom)}
+                    style={{
+                      minHeight: 44,
+                      padding: '0 16px',
+                      border: '1px solid #fecaca',
+                      background: '#fef2f2',
+                      color: '#dc2626',
+                      borderRadius: 6,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                    }}
+                  >
+                    <Trash2 size={15} /> Xóa phòng
+                  </button>
+                </>
+              )}
+            </div>
           </div>
-        ) : (
-          rooms.map((room) => (
-            <article key={room.id} className="vh-hotel-row-card">
-              <div className="vh-hotel-row-img">
-                <RoomImage
-                  src={room.images?.[0]}
-                  fallback={hotel.image}
-                  alt={room.name}
-                  className="room-gallery-main"
-                />
-              </div>
+        </div>
+      ) : (
+        <div className="vh-info-card" style={{ textAlign: 'center', padding: 36, marginBottom: 32 }}>
+          <strong>Chưa có phòng nào</strong>
+          <p style={{ color: 'var(--text-muted)' }}>Khách sạn hiện đang cập nhật hạng phòng. Vui lòng quay lại sau.</p>
+        </div>
+      )}
 
-              <div className="vh-hotel-row-info">
-                <h3>{room.name}</h3>
-                <p style={{ margin: '0 0 10px', color: 'var(--text-muted)', fontSize: 14 }}>
-                  <BedDouble size={15} style={{ verticalAlign: 'middle', marginRight: 5 }} />
-                  {room.bedType}{room.sizeSqm ? ` · ${room.sizeSqm} m²` : ''} · Tối đa {room.maxAdults} người lớn{room.maxChildren > 0 ? `, ${room.maxChildren} trẻ em` : ''}
-                </p>
+      {otherRooms.length > 0 && (
+        <>
+          <h2 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 18px', textTransform: 'uppercase' }}>
+            Các Hạng Phòng Khác Tại Khách Sạn
+          </h2>
 
-                <div className="vh-pills" style={{ marginBottom: 10 }}>
-                  {room.breakfast && <span className="badge ok">Bao gồm bữa sáng</span>}
-                  {room.freeCancellation && <span className="badge ok">Hoàn hủy miễn phí</span>}
-                  <span className="vh-pill">Nhận phòng {room.checkinTime} · Trả phòng {room.checkoutTime}</span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 20, marginBottom: 36 }}>
+            {otherRooms.map((room) => (
+              <article key={room.id} className="vh-hotel-row-card">
+                <div className="vh-hotel-row-img">
+                  <RoomImage
+                    src={room.images?.[0]}
+                    fallback={hotel?.image}
+                    alt={room.name}
+                    className="room-gallery-main"
+                  />
                 </div>
 
-                <div className="vh-pills">
-                  {(room.amenities || []).slice(0, 6).map((item) => (
-                    <span key={item} className="vh-pill">
-                      {renderAmenityIcon(item)} {item}
-                    </span>
-                  ))}
-                </div>
-              </div>
+                <div className="vh-hotel-row-info">
+                  <h3>{room.name}</h3>
+                  <p style={{ margin: '0 0 10px', color: 'var(--text-muted)', fontSize: 14 }}>
+                    <BedDouble size={15} style={{ verticalAlign: 'middle', marginRight: 5 }} />
+                    {room.bedType}{room.sizeSqm ? ` · ${room.sizeSqm} m²` : ''} · Tối đa {room.maxAdults} người lớn{room.maxChildren > 0 ? `, ${room.maxChildren} trẻ em` : ''}
+                  </p>
 
-              <div className="vh-hotel-row-cta">
-                <div className="vh-hotel-row-price">
-                  {formatCurrency(room.price)}
-                  <small>mỗi đêm</small>
-                </div>
-                <button
-                  type="button"
-                  className="vh-btn-teal"
-                  style={{ width: '100%' }}
-                  onClick={() => onPick(hotel, room)}
-                >
-                  Đặt Ngay
-                </button>
-              </div>
-            </article>
-          ))
-        )}
-      </div>
+                  <div className="vh-pills" style={{ marginBottom: 10 }}>
+                    {room.breakfast && <span className="badge ok">Bao gồm bữa sáng</span>}
+                    {room.freeCancellation && <span className="badge ok">Hoàn hủy miễn phí</span>}
+                  </div>
 
-      <HotelReviews hotelId={hotel.id} session={session} />
+                  <div className="vh-pills">
+                    {(room.amenities || []).slice(0, 6).map((item) => (
+                      <span key={item} className="vh-pill">
+                        {renderAmenityIcon(item)} {item}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="vh-hotel-row-cta">
+                  <div className="vh-hotel-row-price">
+                    {formatCurrency(room.price)}
+                    <small>mỗi đêm</small>
+                  </div>
+                  <button
+                    type="button"
+                    className="vh-btn-teal"
+                    style={{ width: '100%' }}
+                    onClick={() => onPick(hotel, room)}
+                  >
+                    Đặt Ngay
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        </>
+      )}
+
+      {hotel && <HotelReviews hotelId={hotel.id} session={session} />}
     </section>
   )
 }

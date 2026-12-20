@@ -98,6 +98,9 @@ export const MOMO_CONFIG = {
   allowLive: process.env.MOMO_ALLOW_LIVE === 'true',
 }
 
+/* ------------------------------------------------------------------ Google OAuth */
+export const GOOGLE_CLIENT_ID = String(process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID || '').trim()
+
 /* ------------------------------------------------------------------ SePay (VietQR) */
 export const SEPAY_CONFIG = {
   apiKey: process.env.SEPAY_API_KEY || '',

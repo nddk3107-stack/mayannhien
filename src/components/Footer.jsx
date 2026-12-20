@@ -17,9 +17,9 @@ export function Footer({ onNavigate }) {
         <div>
           <h3 className="vh-footer-brand">Mây An Nhiên</h3>
           <p>
-            Hệ thống đặt phòng và quản lý khách sạn trực tuyến Mây An Nhiên mang đến không gian
-            nghỉ dưỡng tinh tế, phòng ốc tiện nghi chuẩn 4-5 sao, thủ tục nhận phòng nhanh chóng
-            và dịch vụ chăm sóc khách hàng tận tâm 24/7 trên khắp Việt Nam.
+            Khách sạn Mây An Nhiên Hotel mang đến không gian nghỉ dưỡng tinh tế bên bờ biển Mỹ Khê,
+            phòng ốc tiện nghi chuẩn 5 sao, thủ tục nhận phòng nhanh chóng và dịch vụ chăm sóc
+            khách hàng tận tâm 24/7.
           </p>
         </div>
 
@@ -48,7 +48,7 @@ export function Footer({ onNavigate }) {
               <Mail size={15} /> hotro@mayannhien.vn
             </a>
             <button type="button" onClick={() => onNavigate?.('contact')}>
-              <MapPin size={15} /> Biển Mỹ Khê, Đà Nẵng &amp; Hệ thống toàn quốc
+              <MapPin size={15} /> Đường Võ Nguyên Giáp, Biển Mỹ Khê, Đà Nẵng
             </button>
             <button type="button" onClick={() => onNavigate?.('contact')}>
               <Share2 size={15} /> Facebook · Mây An Nhiên Hotel

@@ -50,225 +50,18 @@ export function PageHero({ icon, title, text }) {
   )
 }
 
-export function FilterPanel({ filters, setFilters, onOpenMapModal, hotels = [] }) {
-  const [isLocating, setIsLocating] = useState(false)
-  const [geoError, setGeoError] = useState(null)
-
+export function FilterPanel({ filters, setFilters }) {
   const update = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
-  const resetFilters = () => setFilters((current) => ({
+  const resetFilters = () => setFilters({
     promoOnly: false,
     freeCancel: false,
     highRating: false,
     central: false,
     maxPrice: 5000000,
-    userLocation: current.userLocation,
-  }))
-
-  const handleGetLocation = () => {
-    if (typeof window === 'undefined' || !navigator?.geolocation) {
-      setGeoError('Trình duyệt không hỗ trợ Geolocation.')
-      return
-    }
-    setIsLocating(true)
-    setGeoError(null)
-
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setIsLocating(false)
-        const { latitude, longitude, accuracy } = position.coords
-        const nearest = findNearestCity(latitude, longitude)
-        setFilters((current) => ({
-          ...current,
-          userLocation: {
-            lat: latitude,
-            lng: longitude,
-            accuracy: Math.round(accuracy || 0),
-            cityName: nearest?.shortName || nearest?.name || 'Vị trí hiện tại',
-            isLiveGPS: true,
-            timestamp: Date.now(),
-          },
-        }))
-      },
-      (err) => {
-        setIsLocating(false)
-        let msg = 'Không thể xác định vị trí GPS tự động.'
-        if (err.code === 1) msg = 'Trình duyệt từ chối quyền truy cập vị trí.'
-        else if (err.code === 2) msg = 'Không tìm thấy tín hiệu vị trí GPS.'
-        else if (err.code === 3) msg = 'Quá thời gian kết nối GPS.'
-        setGeoError(msg)
-      },
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 }
-    )
-  }
-
-  const selectQuickCity = (cityKey) => {
-    const city = VIETNAM_CITIES.find((c) => c.key === cityKey || c.name === cityKey || c.shortName === cityKey)
-    if (city) {
-      setFilters((current) => ({
-        ...current,
-        userLocation: {
-          lat: city.lat,
-          lng: city.lng,
-          accuracy: 50,
-          cityName: city.shortName || city.name,
-          isLiveGPS: false,
-          timestamp: Date.now(),
-        },
-      }))
-      setGeoError(null)
-    }
-  }
-
-  const clearUserLocation = () => {
-    setFilters((current) => ({
-      ...current,
-      userLocation: null,
-    }))
-    setGeoError(null)
-  }
-
-  const userLocation = filters.userLocation
-  const closestHotel = useMemo(() => {
-    if (!userLocation || !Array.isArray(hotels) || hotels.length === 0) return null
-    let minD = Infinity
-    let closest = null
-    for (const h of hotels) {
-      const coords = getHotelCoords(h)
-      const dist = calculateDistanceKm(userLocation.lat, userLocation.lng, coords.lat, coords.lng)
-      if (dist != null && dist < minD) {
-        minD = dist
-        closest = { ...h, distanceKm: dist }
-      }
-    }
-    return closest
-  }, [userLocation, hotels])
+  })
 
   return (
     <aside className="filter-panel man-filter-sidebar">
-      <div className="man-minimap-card">
-        <div
-          className="man-minimap-art"
-          role="button"
-          tabIndex={0}
-          onClick={onOpenMapModal}
-          onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onOpenMapModal?.()}
-          title="Bấm để mở bản đồ tương tác toàn màn hình"
-          style={{ cursor: onOpenMapModal ? 'pointer' : 'default' }}
-        >
-          <svg viewBox="0 0 240 100" width="100%" height="100%" preserveAspectRatio="xMidYMid slice">
-            <rect width="240" height="100" fill="#dbeafe" />
-            <path d="M0,30 Q80,10 150,45 T240,25" fill="none" stroke="#93c5fd" strokeWidth="8" />
-            <path d="M20,0 L70,100 M140,0 L110,100 M195,0 L215,100 M0,68 L240,58" stroke="#ffffff" strokeWidth="3.5" />
-            <circle cx="88" cy="44" r="7" fill="#0194f3" stroke="#ffffff" strokeWidth="2" />
-            <circle cx="152" cy="56" r="7" fill="#ff5e1f" stroke="#ffffff" strokeWidth="2" />
-            <circle cx="122" cy="28" r="6" fill="#0284c7" stroke="#ffffff" strokeWidth="2" />
-
-            {/* Radar pin vị trí người dùng khi đã kích hoạt GPS */}
-            {userLocation && (
-              <g className="man-user-map-pin">
-                <circle cx="105" cy="48" r="16" fill="rgba(16, 185, 129, 0.28)" className="man-gps-pulse-ring" />
-                <circle cx="105" cy="48" r="7" fill="#10b981" stroke="#ffffff" strokeWidth="2.5" />
-                <circle cx="105" cy="48" r="2.5" fill="#ffffff" />
-              </g>
-            )}
-          </svg>
-          <span className="man-minimap-badge">
-            <Map size={14} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Khám phá trên bản đồ khu vực
-          </span>
-        </div>
-
-        {/* Nút Lấy vị trí trực tiếp theo GPS người dùng */}
-        <div className="man-geo-action-box">
-          <button
-            type="button"
-            className={`man-geolocation-btn ${userLocation ? 'active' : ''} ${isLocating ? 'loading' : ''}`}
-            onClick={handleGetLocation}
-            disabled={isLocating}
-            title="Lấy vị trí GPS thực tế để tìm khách sạn gần bạn nhất"
-          >
-            {isLocating ? (
-              <><Loader2 size={14} className="spin" style={{ verticalAlign: 'middle', marginRight: 6 }} /> Đang định vị GPS...</>
-            ) : userLocation ? (
-              <><Crosshair size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Cập nhật lại GPS trực tiếp</>
-            ) : (
-              <><Crosshair size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Lấy vị trí trực tiếp</>
-            )}
-          </button>
-          <a
-            href="https://www.google.com/maps/@10.8593152,106.7843584,14z?hl=vi&entry=ttu"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="man-gmaps-link-btn"
-            title="Mở Google Maps trực tiếp tại Thủ Đức (10.8593152, 106.7843584)"
-          >
-            <ExternalLink size={13} strokeWidth={2} style={{ verticalAlign: 'middle', marginRight: 5 }} />
-            Mở trên Google Maps (10.8593°B, 106.7844°Đ)
-          </a>
-        </div>
-
-        {/* Hiển thị chi tiết vị trí GPS khi đã có dữ liệu */}
-        {userLocation && (
-          <div className="man-user-location-info">
-            <div className="man-location-header">
-              <div className="man-location-status">
-                <span className="man-live-dot" />
-                <strong>{userLocation.isLiveGPS ? 'GPS Trực tiếp' : 'Vị trí đã chọn'}: {userLocation.cityName}</strong>
-              </div>
-              <button
-                type="button"
-                className="man-clear-loc-btn"
-                onClick={clearUserLocation}
-                title="Tắt vị trí"
-                aria-label="Tắt vị trí"
-              >
-                <X size={13} strokeWidth={2} />
-              </button>
-            </div>
-            <div className="man-location-coords">
-              <span>{userLocation.lat.toFixed(4)}°B, {userLocation.lng.toFixed(4)}°Đ</span>
-              {userLocation.accuracy ? <small>±{userLocation.accuracy}m</small> : null}
-            </div>
-            {closestHotel && (
-              <div className="man-closest-hotel-tag">
-                Gần nhất: <b>{closestHotel.name}</b> ({formatDistance(closestHotel.distanceKm)})
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Gợi ý chọn nhanh khi trình duyệt không cho lấy GPS */}
-        {geoError && (
-          <div className="man-geo-fallback-box">
-            <p className="man-geo-err-text">{geoError}</p>
-            <span className="man-geo-fallback-label">Chọn nhanh vị trí của bạn:</span>
-            <div className="man-city-quick-pills">
-              {VIETNAM_CITIES.slice(0, 6).map((c) => (
-                <button
-                  key={c.key}
-                  type="button"
-                  onClick={() => selectQuickCity(c.key)}
-                  className="man-city-pill"
-                >
-                  {c.shortName}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <button
-          type="button"
-          className={`man-minimap-toggle-btn ${filters.central ? 'active' : ''}`}
-          onClick={() => update('central', !filters.central)}
-        >
-          {filters.central ? (
-            <><Check size={15} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Đang lọc khu vực trung tâm</>
-          ) : (
-            <><MapPin size={15} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Lọc khu vực trung tâm</>
-          )}
-        </button>
-      </div>
-
       <div className="man-filter-head">
         <h3>
           <SlidersHorizontal size={16} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Bộ lọc tìm kiếm
@@ -297,15 +90,7 @@ export function FilterPanel({ filters, setFilters, onOpenMapModal, hotels = [] }
       </div>
 
       <div className="man-filter-group">
-        <h4>Ưu đãi & Chính sách</h4>
-        <label className="man-filter-check">
-          <input
-            type="checkbox"
-            checked={filters.promoOnly}
-            onChange={(event) => update('promoOnly', event.target.checked)}
-          />
-          <span><Tag size={14} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Đang có khuyến mãi đặc biệt</span>
-        </label>
+        <h4>Tiện ích & Chính sách</h4>
         <label className="man-filter-check">
           <input
             type="checkbox"
@@ -314,25 +99,33 @@ export function FilterPanel({ filters, setFilters, onOpenMapModal, hotels = [] }
           />
           <span><Check size={14} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Miễn phí hủy phòng</span>
         </label>
-      </div>
-
-      <div className="man-filter-group">
-        <h4>Điểm đánh giá & Vị trí</h4>
-        <label className="man-filter-check">
-          <input
-            type="checkbox"
-            checked={filters.highRating}
-            onChange={(event) => update('highRating', event.target.checked)}
-          />
-          <span><Star size={14} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Điểm đánh giá từ 8.5+ trở lên</span>
-        </label>
         <label className="man-filter-check">
           <input
             type="checkbox"
             checked={filters.central}
             onChange={(event) => update('central', event.target.checked)}
           />
-          <span><Building2 size={14} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Gần trung tâm thành phố</span>
+          <span><Coffee size={14} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Bao gồm bữa sáng</span>
+        </label>
+        <label className="man-filter-check">
+          <input
+            type="checkbox"
+            checked={filters.promoOnly}
+            onChange={(event) => update('promoOnly', event.target.checked)}
+          />
+          <span><Tag size={14} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Ưu đãi / khuyến mãi</span>
+        </label>
+      </div>
+
+      <div className="man-filter-group">
+        <h4>Sức chứa & Trải nghiệm</h4>
+        <label className="man-filter-check">
+          <input
+            type="checkbox"
+            checked={filters.highRating}
+            onChange={(event) => update('highRating', event.target.checked)}
+          />
+          <span><Star size={14} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 6 }} /> Phòng rộng / gia đình (≥ 3 khách)</span>
         </label>
       </div>
     </aside>
@@ -465,7 +258,7 @@ export function SearchSummary({ search, onClear }) {
   return (
     <div className="search-summary">
       <div>
-        <b>Kết quả khách sạn cho "{search.keyword}"</b>
+        <b>{search.keyword ? `Kết quả phòng cho "${search.keyword}"` : 'Tất cả hạng phòng đang mở đặt'}</b>
         <span>{dateText} · {search.passengers} khách</span>
       </div>
       <button type="button" onClick={onClear}>Xóa bộ tìm kiếm</button>

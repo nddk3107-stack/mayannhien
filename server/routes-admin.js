@@ -1,6 +1,9 @@
 // server/routes-admin.js — Toàn bộ API quản trị. Mọi route đều bắt buộc đăng nhập + role admin.
 import { Router } from 'express'
 import { randomBytes } from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import multer from 'multer'
 import ExcelJS from 'exceljs'
 import {
   db, listHotels, listPromotions, hotelOut, promoOut,
@@ -927,6 +930,39 @@ function roomPayload(b, cur) {
   }
 }
 
+const roomImageStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => {
+    const dest = path.join(process.cwd(), 'server', 'uploads', 'rooms')
+    if (!fs.existsSync(dest)) fs.mkdirSync(dest, { recursive: true })
+    cb(null, dest)
+  },
+  filename: (_req, file, cb) => {
+    const rawExt = path.extname(file.originalname || '').toLowerCase()
+    const ext = ['.jpg', '.jpeg', '.png', '.webp', '.gif'].includes(rawExt) ? rawExt : '.jpg'
+    cb(null, `room_${Date.now()}_${randomBytes(4).toString('hex')}${ext}`)
+  },
+})
+
+const roomImageUpload = multer({
+  storage: roomImageStorage,
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const okMime = /^image\/(jpeg|jpg|png|webp|gif)$/i.test(file.mimetype || '')
+    if (!okMime) return cb(new Error('Chỉ chấp nhận tệp ảnh (JPG, PNG, WEBP, GIF).'))
+    cb(null, true)
+  },
+})
+
+adminRouter.post('/rooms/upload-image', (req, res) => {
+  roomImageUpload.single('image')(req, res, (err) => {
+    if (err) return bad(res, err.message || 'Lỗi tải ảnh phòng.', 400)
+    if (!req.file) return bad(res, 'Vui lòng chọn một tệp ảnh.', 400)
+    const url = `/uploads/rooms/${req.file.filename}`
+    audit(req, 'admin.room.upload_image', 'room', req.file.filename, url)
+    ok(res, { url, filename: req.file.filename })
+  })
+})
+
 adminRouter.post('/rooms', (req, res) => {
   const r = roomPayload(req.body || {})
   if (r.error) return bad(res, r.error)
@@ -942,6 +978,7 @@ adminRouter.post('/rooms', (req, res) => {
       r.value.isActive ? 1 : 0)
   audit(req, 'admin.room.create', 'room', id,
     `${r.value.name} (${r.value.hotelId}) ${r.value.price}đ/đêm SL=${r.value.totalRooms}`)
+  broadcastCatalogUpdated?.('room_created')
   res.status(201).json({ ok: true, data: roomOut(db.prepare('SELECT * FROM rooms WHERE id = ?').get(id)) })
 })
 
@@ -978,6 +1015,7 @@ adminRouter.patch('/rooms/:id', (req, res) => {
       r.value.isActive ? 1 : 0, cur.id)
   audit(req, 'admin.room.update', 'room', cur.id,
     `${r.value.name} gia=${r.value.price} SL=${r.value.totalRooms} active=${r.value.isActive}`)
+  broadcastCatalogUpdated?.('room_updated')
   ok(res, roomOut(db.prepare('SELECT * FROM rooms WHERE id = ?').get(cur.id)))
 })
 
@@ -995,6 +1033,7 @@ adminRouter.delete('/rooms/:id', (req, res) => {
   db.prepare(`UPDATE rooms SET is_active = 0, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`)
     .run(cur.id)
   audit(req, 'admin.room.delete', 'room', cur.id, cur.name)
+  broadcastCatalogUpdated?.('room_deleted')
   ok(res, { id: cur.id, isActive: false })
 })
 

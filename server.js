@@ -68,6 +68,8 @@ const uploadsDir = path.join(process.cwd(), 'server', 'uploads')
 if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true })
 const avatarsDir = path.join(uploadsDir, 'avatars')
 if (!fs.existsSync(avatarsDir)) fs.mkdirSync(avatarsDir, { recursive: true })
+const roomsDir = path.join(uploadsDir, 'rooms')
+if (!fs.existsSync(roomsDir)) fs.mkdirSync(roomsDir, { recursive: true })
 app.use('/uploads', express.static(uploadsDir))
 
 // Mọi API công khai + /api/admin/* (bị chặn bởi requireAdmin trong routes-admin.js).
