@@ -651,7 +651,9 @@ export function LoginModal({ open, onClose, onLogin, onSocialLogin, onGoogleCred
   )
 }
 
-export function RegisterModal({ open, onClose, onRegister, onSocialLogin, onSwitchToLogin }) {
+export function RegisterModal({ open, onClose, onRegister, onGoogleCredential, onSwitchToLogin }) {
+  const [googleClientId, setGoogleClientId] = useState('')
+  const googleRegBtnRef = useRef(null)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
@@ -665,6 +667,71 @@ export function RegisterModal({ open, onClose, onRegister, onSocialLogin, onSwit
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirm, setShowConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (!open) return undefined
+    let active = true
+    apiFetch('/api/config/public')
+      .then((res) => {
+        if (!active) return
+        const id = res?.data?.googleClientId || import.meta.env.VITE_GOOGLE_CLIENT_ID || ''
+        setGoogleClientId(String(id).trim())
+      })
+      .catch(() => {
+        if (!active) return
+        setGoogleClientId(String(import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim())
+      })
+    return () => { active = false }
+  }, [open])
+
+  useEffect(() => {
+    if (!open || !googleClientId || !googleRegBtnRef.current || !onGoogleCredential) return undefined
+    let cancelled = false
+    const tryRender = () => {
+      if (cancelled || !googleRegBtnRef.current) return false
+      const g = window.google?.accounts?.id
+      if (!g) return false
+      googleRegBtnRef.current.innerHTML = ''
+      g.initialize({
+        client_id: googleClientId,
+        callback: async (response) => {
+          if (!response?.credential || cancelled) return
+          setBusy(true)
+          setError('')
+          try {
+            const msg = await onGoogleCredential(response.credential)
+            if (msg) setError(msg)
+          } catch {
+            setError('Đăng nhập Google không thành công. Vui lòng thử lại.')
+          } finally {
+            setBusy(false)
+          }
+        },
+        ux_mode: 'popup',
+      })
+      g.renderButton(googleRegBtnRef.current, {
+        theme: 'outline',
+        size: 'large',
+        width: 340,
+        text: 'signup_with',
+        shape: 'rectangular',
+        locale: 'vi',
+      })
+      return true
+    }
+
+    if (!tryRender()) {
+      const timer = window.setInterval(() => {
+        if (tryRender()) window.clearInterval(timer)
+      }, 250)
+      return () => {
+        cancelled = true
+        window.clearInterval(timer)
+      }
+    }
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, googleClientId])
 
   if (!open) return null
 
@@ -734,19 +801,12 @@ export function RegisterModal({ open, onClose, onRegister, onSocialLogin, onSwit
             <UserPlus size={18} strokeWidth={1.8} />
           </span>
           <h2>Đăng ký Mây An Nhiên</h2>
-          <p className="login-sub">Tạo tài khoản để đặt vé, khách sạn và theo dõi đơn hàng.</p>
+          <p className="login-sub">Tạo tài khoản để đặt phòng khách sạn và theo dõi đơn hàng.</p>
 
-          {onSocialLogin && (
+          {onGoogleCredential && googleClientId && (
             <>
-              <div className="social-login-section" style={{ gridTemplateColumns: '1fr' }}>
-                <button
-                  type="button"
-                  className="social-btn google"
-                  onClick={() => onSocialLogin({ provider: 'google', email: 'thanhvien.google@gmail.com', name: 'Thành viên Google' })}
-                >
-                  <svg viewBox="0 0 24 24" width="18" height="18"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" /><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" /><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" /><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" /></svg>
-                  Google
-                </button>
+              <div style={{ display: 'flex', justifyContent: 'center', margin: '8px 0 12px' }}>
+                <div ref={googleRegBtnRef} style={{ minHeight: 44, display: 'flex', justifyContent: 'center' }} />
               </div>
               <div className="login-divider"><span>hoặc tạo tài khoản bằng email</span></div>
             </>

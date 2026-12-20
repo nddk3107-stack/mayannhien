@@ -667,7 +667,7 @@ export default function App() {
           open={registerOpen}
           onClose={() => setRegisterOpen(false)}
           onRegister={handleRegister}
-          onSocialLogin={handleSocialLogin}
+          onGoogleCredential={handleGoogleCredential}
           onSwitchToLogin={() => { setRegisterOpen(false); setLoginOpen(true) }}
         />
         <TrustInfoModal activeModal={trustModal} onClose={() => setTrustModal(null)} />
