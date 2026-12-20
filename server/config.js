@@ -99,7 +99,12 @@ export const MOMO_CONFIG = {
 }
 
 /* ------------------------------------------------------------------ Google OAuth */
-export const GOOGLE_CLIENT_ID = String(process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID || '').trim()
+// Client ID công khai của Google Identity Services (không phải secret; có thể ghi đè qua biến môi trường GOOGLE_CLIENT_ID).
+export const GOOGLE_CLIENT_ID = String(
+  process.env.GOOGLE_CLIENT_ID
+  || process.env.VITE_GOOGLE_CLIENT_ID
+  || '130140172035-prl6r26c5p5lnvs6iqkmp19mj3225jp8.apps.googleusercontent.com',
+).trim()
 
 /* ------------------------------------------------------------------ SePay (VietQR) */
 export const SEPAY_CONFIG = {
