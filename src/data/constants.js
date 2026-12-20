@@ -272,7 +272,7 @@ export const KNOWN_PAGES = [
   'home', 'hotel', 'rooms', 'checkout-hotel',
   'facilities', 'contact', 'about',
   'bookings', 'admin', 'profile',
-  'staff/scanner', 'ai-planner',
+  'staff/scanner', 'ai-planner', 'ai-chat',
 ]
 
 const PAGE_ALIASES = {
@@ -298,6 +298,9 @@ const PAGE_ALIASES = {
   'gioi-thieu': 'about',
   'my-bookings': 'bookings',
   'dat-phong': 'bookings',
+  'chatbot': 'ai-chat',
+  'pdf-chat': 'ai-chat',
+  'tro-ly-ai': 'ai-chat',
   // Legacy routes from multi-service edition -> gracefully map to hotel/home instead of 404
   'flight': 'home',
   'flights': 'home',

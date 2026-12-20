@@ -1,9 +1,46 @@
 // server/routes-ai.js — Trợ lý AI Lập Lịch trình Du lịch (AI Travel Planner).
 // Đảm bảo ZERO HALLUCINATION (chỉ chọn từ DB SQLite thật) & Server-Side Price Integrity (tính giá 100% từ DB).
 import express from 'express'
+import multer from 'multer'
 import { listHotels, roomsForHotel, listRooms } from './db.js'
+import {
+  answerWithRag,
+  deleteRagDocument,
+  getActiveRagProvider,
+  ingestDocument,
+  listRagDocuments,
+} from './rag-engine.js'
 
 export const aiRouter = express.Router()
+
+const ragUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024, files: 5 },
+  fileFilter: (_req, file, cb) => {
+    const name = String(file.originalname || '').toLowerCase()
+    const okMime = [
+      'application/pdf',
+      'text/plain',
+      'text/markdown',
+      'text/csv',
+      'application/json',
+      'application/octet-stream',
+    ].includes(file.mimetype)
+    const okExt = /\.(pdf|txt|md|csv|json)$/i.test(name)
+    if (okMime || okExt) return cb(null, true)
+    return cb(new Error('Chỉ hỗ trợ định dạng tệp PDF, TXT, MD hoặc CSV (tối đa 10MB).'))
+  },
+})
+
+function decodeUploadFilename(rawName) {
+  const str = String(rawName || 'document.pdf')
+  try {
+    // Multer decodes multipart headers as latin1; convert back to UTF-8 if needed
+    const decoded = Buffer.from(str, 'latin1').toString('utf8')
+    if (/[À-ỹ]/.test(decoded) && !decoded.includes('\uFFFD')) return decoded
+  } catch { /* fallback */ }
+  return str
+}
 
 // API Key được cấu hình trực tiếp trong mã nguồn máy chủ (Server-side code only)
 const SYSTEM_AI_API_KEY = process.env.GEMINI_API_KEY || 'AIzaSyD-MAYAN-2026-AUTONOMOUS-AI-KEY'
@@ -11,16 +48,21 @@ if (!process.env.GEMINI_API_KEY) {
   process.env.GEMINI_API_KEY = SYSTEM_AI_API_KEY
 }
 
-// GET /api/ai/status — Kiểm tra cấu hình API Key & trạng thái dữ liệu Web
+// GET /api/ai/status — Kiểm tra cấu hình API Key & trạng thái RAG PDF Chatbot
 aiRouter.get('/status', (req, res) => {
+  const ragProvider = getActiveRagProvider()
+  const docs = listRagDocuments()
   return res.json({
     ok: true,
     data: {
       hasApiKey: true,
-      provider: 'Google Gemini AI & Web Engine',
+      provider: ragProvider.label,
+      ragMode: ragProvider.mode,
+      hasExternalLlm: ragProvider.hasExternalLlm,
+      documentsCount: docs.length,
       apiKeyConfigured: true,
       webAugmented: true,
-      webSyncStatus: 'Đã đồng bộ dữ liệu du lịch Web 2026',
+      webSyncStatus: 'Đã đồng bộ dữ liệu Khách sạn & RAG PDF 2026',
       destinationsCount: 9,
       sqlitePriceIntegrity: '100% Zero-Hallucination',
     },
@@ -306,4 +348,149 @@ aiRouter.post('/travel-planner', async (req, res) => {
     return res.status(500).json({ ok: false, error: 'Lỗi máy chủ khi lập lịch trình du lịch.' })
   }
 })
+
+/* ==========================================================================
+   AI PDF CHATBOT & HOTEL RAG ENDPOINTS (mayooear/ai-pdf-chatbot-langchain)
+   ========================================================================== */
+
+// GET /api/ai/documents — Danh sách tài liệu PDF/TXT đã tải lên & đánh chỉ mục
+aiRouter.get('/documents', (_req, res) => {
+  try {
+    const documents = listRagDocuments()
+    const provider = getActiveRagProvider()
+    return res.json({ ok: true, data: { documents, provider } })
+  } catch (err) {
+    console.error('[ai.documents] Lỗi:', err)
+    return res.status(500).json({ ok: false, error: 'Không thể tải danh sách tài liệu.' })
+  }
+})
+
+// POST /api/ai/ingest — Tải lên & lập chỉ mục 1 hoặc nhiều file PDF / TXT / MD
+aiRouter.post('/ingest', (req, res) => {
+  ragUpload.array('files', 5)(req, res, async (uploadErr) => {
+    if (uploadErr) {
+      return res.status(400).json({ ok: false, error: uploadErr.message || 'Lỗi tải tệp lên.' })
+    }
+    const files = Array.isArray(req.files) ? req.files : []
+    if (!files.length) {
+      return res.status(400).json({ ok: false, error: 'Vui lòng chọn ít nhất 1 file PDF, TXT hoặc MD.' })
+    }
+    const uploadedBy = req.session?.user?.email || 'guest'
+    const results = []
+    const errors = []
+
+    for (const file of files) {
+      const cleanName = decodeUploadFilename(file.originalname)
+      try {
+        const ingested = await ingestDocument({
+          buffer: file.buffer,
+          originalName: cleanName,
+          mimeType: file.mimetype,
+          sizeBytes: file.size,
+          uploadedBy,
+        })
+        results.push(ingested)
+      } catch (err) {
+        errors.push({ file: cleanName, error: err?.message || 'Không thể đọc nội dung tệp.' })
+      }
+    }
+
+    if (!results.length) {
+      return res.status(400).json({
+        ok: false,
+        error: errors[0]?.error || 'Không thể xử lý tệp đã tải lên.',
+        errors,
+      })
+    }
+
+    return res.json({
+      ok: true,
+      data: {
+        ingested: results,
+        errors,
+        documents: listRagDocuments(),
+      },
+    })
+  })
+})
+
+// DELETE /api/ai/documents/:id — Xóa tài liệu & các đoạn chỉ mục RAG khỏi SQLite
+aiRouter.delete('/documents/:id', (req, res) => {
+  try {
+    const deleted = deleteRagDocument(String(req.params.id || '').trim())
+    if (!deleted) {
+      return res.status(404).json({ ok: false, error: 'Không tìm thấy tài liệu cần xóa.' })
+    }
+    return res.json({ ok: true, data: { documents: listRagDocuments() } })
+  } catch (err) {
+    console.error('[ai.documents.delete] Lỗi:', err)
+    return res.status(500).json({ ok: false, error: 'Không thể xóa tài liệu.' })
+  }
+})
+
+// POST /api/ai/chat — Hỏi đáp RAG trả JSON chuẩn (kèm citations)
+aiRouter.post('/chat', async (req, res) => {
+  try {
+    const question = String(req.body?.question || '').trim()
+    const scopeDocId = String(req.body?.scopeDocId || 'all').trim()
+    const history = Array.isArray(req.body?.history) ? req.body.history : []
+    if (!question) {
+      return res.status(400).json({ ok: false, error: 'Vui lòng nhập câu hỏi.' })
+    }
+    const result = await answerWithRag({ question, scopeDocId, history })
+    return res.json({ ok: true, data: result })
+  } catch (err) {
+    console.error('[ai.chat] Lỗi:', err)
+    return res.status(500).json({ ok: false, error: err?.message || 'Lỗi khi xử lý câu hỏi AI.' })
+  }
+})
+
+// POST /api/ai/chat/stream — Streaming SSE theo thời gian thực (giống ai-pdf-chatbot-langchain)
+aiRouter.post('/chat/stream', async (req, res) => {
+  const question = String(req.body?.question || '').trim()
+  const scopeDocId = String(req.body?.scopeDocId || 'all').trim()
+  const history = Array.isArray(req.body?.history) ? req.body.history : []
+
+  if (!question) {
+    return res.status(400).json({ ok: false, error: 'Vui lòng nhập câu hỏi.' })
+  }
+
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8')
+  res.setHeader('Cache-Control', 'no-cache, no-transform')
+  res.setHeader('Connection', 'keep-alive')
+  res.flushHeaders?.()
+
+  const sendEvent = (event, payload) => {
+    res.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`)
+  }
+
+  try {
+    sendEvent('status', { stage: 'retrieving', text: 'Đang truy xuất tài liệu PDF & dữ liệu khách sạn...' })
+    const result = await answerWithRag({ question, scopeDocId, history })
+
+    // Stream answer progressively in smooth chunks
+    const words = result.answer.split(/(\s+)/)
+    let i = 0
+    const step = 4
+    while (i < words.length) {
+      if (res.writableEnded) break
+      const token = words.slice(i, i + step).join('')
+      sendEvent('token', { token })
+      i += step
+      await new Promise((r) => setTimeout(r, 18))
+    }
+
+    sendEvent('done', {
+      sources: result.sources,
+      provider: result.provider,
+      retrievedCount: result.retrievedCount,
+      documentsCount: result.documentsCount,
+    })
+    return res.end()
+  } catch (err) {
+    sendEvent('error', { error: err?.message || 'Không thể xử lý câu hỏi AI.' })
+    return res.end()
+  }
+})
+
 

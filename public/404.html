@@ -7,7 +7,7 @@
       (function () {
         var l = window.location;
         var path = (l.pathname || '').replace(/^\/+|\/+$/g, '');
-        var known = ['home', 'hotel', 'rooms', 'checkout-hotel', 'facilities', 'contact', 'about', 'bookings', 'profile', 'admin', 'ai-planner', 'staff/scanner'];
+        var known = ['home', 'hotel', 'rooms', 'checkout-hotel', 'facilities', 'contact', 'about', 'bookings', 'profile', 'admin', 'ai-planner', 'ai-chat', 'staff/scanner'];
         var target = 'home';
         for (var i = 0; i < known.length; i++) {
           if (path === known[i] || path.endsWith('/' + known[i])) {

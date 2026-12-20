@@ -23,6 +23,7 @@
     "html5-qrcode": "^2.3.8",
     "lucide-react": "^1.79.0",
     "multer": "^2.5.0",
+    "pdfjs-dist": "^6.5.438",
     "pdfkit": "^0.21.0",
     "qrcode": "^1.5.4",
     "react": "^19.2.8",

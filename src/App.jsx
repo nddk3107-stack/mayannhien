@@ -55,8 +55,10 @@ import ProfilePage from './pages/ProfilePage.jsx'
 import NotFoundPage from './pages/NotFoundPage.jsx'
 import AdminApp from './pages/Admin.jsx'
 import AiPlannerPage from './pages/AiPlannerPage.jsx'
+import AiPdfChatPage from './pages/AiPdfChatPage.jsx'
 import StaffScannerPage from './pages/StaffScannerPage.jsx'
 import { FacilitiesPage, ContactPage, AboutPage } from './pages/HotelInfoPages.jsx'
+import FloatingAiWidget from './components/FloatingAiWidget.jsx'
 
 export default function App() {
   const [page, setPage] = useState(() => pageFromHash())
@@ -297,6 +299,7 @@ export default function App() {
       bookings: 'Phòng Đã Đặt - Mây An Nhiên Hotel',
       profile: 'Hồ Sơ Cá Nhân - Mây An Nhiên Hotel',
       'ai-planner': 'Lập Lịch Trình AI - Mây An Nhiên Hotel',
+      'ai-chat': 'Trợ Lý AI PDF & Khách Sạn - Mây An Nhiên Hotel',
       'staff/scanner': 'Lễ Tân & Check-in - Mây An Nhiên Hotel',
       admin: 'Quản Trị Hệ Thống - Mây An Nhiên Hotel',
       notfound: 'Mây An Nhiên Hotel',
@@ -808,6 +811,13 @@ export default function App() {
             />
           )}
 
+          {page === 'ai-chat' && (
+            <AiPdfChatPage
+              onNavigate={(p) => setPage(p)}
+              notify={notify}
+            />
+          )}
+
           {page === 'ai-planner' && (
             <AiPlannerPage
               session={session}
@@ -829,6 +839,11 @@ export default function App() {
         </main>
 
         <Footer onNavigate={setPage} />
+
+        <FloatingAiWidget
+          page={page}
+          onOpenFullChat={() => setPage('ai-chat')}
+        />
 
         <MobileBottomNav
           page={page}

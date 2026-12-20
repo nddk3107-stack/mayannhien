@@ -9,6 +9,7 @@ import {
   Info,
   ChevronDown,
   ReceiptText,
+  Bot,
   Sun,
   Moon,
   Bell,
@@ -33,6 +34,7 @@ const MAIN_NAV_LINKS = [
   { id: 'facilities', label: 'Tiện Nghi', Icon: Wifi },
   { id: 'contact', label: 'Liên Hệ', Icon: Phone },
   { id: 'about', label: 'Giới Thiệu', Icon: Info },
+  { id: 'ai-chat', label: 'Trợ Lý AI PDF', Icon: Bot, isAi: true },
   { id: 'ai-planner', label: 'Lịch Trình AI', Icon: Sparkles, isAi: true },
   { id: 'bookings', label: 'Phòng Đã Đặt', Icon: ReceiptText },
 ]
