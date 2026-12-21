@@ -59,6 +59,7 @@ export function StaffScannerPage({ session, onNavigate }) {
   const html5QrRef = useRef(null)
   const fileInputRef = useRef(null)
   const lastScannedRef = useRef({ text: '', time: 0 })
+  const verifyingRef = useRef(false)
   const { status, subscribe } = useRealtime()
   const isConnected = status === 'connected'
 
@@ -208,6 +209,8 @@ export function StaffScannerPage({ session, onNavigate }) {
   }, [isAuthorized, activeTab])
 
   const handleVerify = async (payload) => {
+    if (verifyingRef.current) return
+    verifyingRef.current = true
     setLoading(true)
     setResult(null)
     try {
@@ -240,8 +243,24 @@ export function StaffScannerPage({ session, onNavigate }) {
         error: 'Lỗi mạng hoặc máy chủ không phản hồi.',
       })
     } finally {
+      verifyingRef.current = false
       setLoading(false)
     }
+  }
+
+  const handleTileClick = (booking) => {
+    if (!booking?.code) return
+    setManualCode(booking.code)
+    const st = String(booking.status || '').toLowerCase()
+    if (st === 'checked_in' || st.includes('check-in') || st.includes('hủy') || st.includes('hoàn tất')) {
+      return
+    }
+    const guest = booking.travelerName || 'Khách lẻ'
+    const roomLabel = booking.roomName || booking.title || 'Phòng'
+    if (!window.confirm(`Xác nhận Check-in cho đơn ${booking.code}?\nKhách: ${guest}\nPhòng: ${roomLabel}`)) {
+      return
+    }
+    handleVerify({ bookingCode: booking.code })
   }
 
   const handleManualSubmit = (e) => {
@@ -502,13 +521,8 @@ export function StaffScannerPage({ session, onNavigate }) {
                           key={b.id}
                           className="ezi-room-tile"
                           style={{ backgroundColor: tile.bg }}
-                          onClick={() => {
-                            setManualCode(b.code)
-                            if (b.status !== 'checked_in' && !String(b.status || '').toLowerCase().includes('hủy')) {
-                              handleVerify({ bookingCode: b.code })
-                            }
-                          }}
-                          title="Nhấn để xác nhận Check-in nhanh mã đơn này"
+                          onClick={() => handleTileClick(b)}
+                          title="Nhấn để xác nhận Check-in mã đơn này"
                         >
                           <div className="ezi-tile-top">
                             <span className="ezi-tile-icons">
@@ -540,13 +554,8 @@ export function StaffScannerPage({ session, onNavigate }) {
                               key={b.id}
                               className="ezi-room-tile"
                               style={{ backgroundColor: tile.bg }}
-                              onClick={() => {
-                                setManualCode(b.code)
-                                if (b.status !== 'checked_in' && !String(b.status || '').toLowerCase().includes('hủy')) {
-                                  handleVerify({ bookingCode: b.code })
-                                }
-                              }}
-                              title="Nhấn để xác nhận Check-in nhanh mã đơn này"
+                              onClick={() => handleTileClick(b)}
+                              title="Nhấn để xác nhận Check-in mã đơn này"
                             >
                               <div className="ezi-tile-top">
                                 <span className="ezi-tile-icons">

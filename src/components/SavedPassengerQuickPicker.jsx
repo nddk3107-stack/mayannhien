@@ -1,6 +1,6 @@
 // src/components/SavedPassengerQuickPicker.jsx — Bộ chọn nhanh hành khách đã lưu cho Checkout
 import React, { useState, useEffect } from 'react'
-import { Users, Zap, Check } from 'lucide-react'
+import { Users, Check } from 'lucide-react'
 import { apiFetch } from '../services/api.js'
 
 export default function SavedPassengerQuickPicker({ session, onSelect }) {

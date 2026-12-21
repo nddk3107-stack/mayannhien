@@ -2,11 +2,7 @@
 import { useState, useEffect, useRef } from 'react'
 import {
   Cloud,
-  Plane,
   X,
-  Globe,
-  Share2,
-  Smartphone,
   Mail,
   KeyRound,
   UserPlus,
@@ -100,19 +96,13 @@ function MayAnNhienSuccessShieldCard({ onDismiss }) {
   )
 }
 
-export function LoginModal({ open, onClose, onLogin, onSocialLogin, onGoogleCredential, onPhoneLogin, onSwitchToRegister }) {
-  const [authTab, setAuthTab] = useState('email') // email | google | phone | forgot
+export function LoginModal({ open, onClose, onLogin, onGoogleCredential, onSwitchToRegister }) {
+  const [authTab, setAuthTab] = useState('google') // google | forgot
   const [googleClientId, setGoogleClientId] = useState('')
   const [googleConfigLoaded, setGoogleConfigLoaded] = useState(false)
   const googleBtnRef = useRef(null)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [socialEmail, setSocialEmail] = useState('')
-  const [socialName, setSocialName] = useState('')
-  const [phoneInput, setPhoneInput] = useState('')
-  const [otpSent, setOtpSent] = useState(false)
-  const [demoOtp, setDemoOtp] = useState('')
-  const [otpInput, setOtpInput] = useState('')
   const [forgotEmail, setForgotEmail] = useState('')
   const [forgotOtp, setForgotOtp] = useState('')
   const [forgotNewPassword, setForgotNewPassword] = useState('')
@@ -242,13 +232,8 @@ export function LoginModal({ open, onClose, onLogin, onSocialLogin, onGoogleCred
         return
       }
       setForgotOtpSent(true)
-      const otp = res.data?.otpHint || res.data?.demoOtp
-      if (otp) {
-        setForgotHint(`Mã OTP đặt lại mật khẩu: ${otp} (hiệu lực 5 phút)`)
-        setForgotOtp(otp)
-      } else {
-        setForgotHint('Mã OTP đã được gửi tới email của bạn.')
-      }
+      setForgotOtp('')
+      setForgotHint(res.data?.message || `Mã OTP 6 chữ số đã được gửi tới ${mail}. Vui lòng kiểm tra hộp thư (kể cả mục Spam).`)
     } finally {
       setBusy(false)
     }
@@ -282,7 +267,7 @@ export function LoginModal({ open, onClose, onLogin, onSocialLogin, onGoogleCred
       setForgotEmail('')
       setForgotOtp('')
       setForgotNewPassword('')
-      setAuthTab('email')
+      setAuthTab('google')
     } finally {
       setBusy(false)
     }
@@ -302,91 +287,15 @@ export function LoginModal({ open, onClose, onLogin, onSocialLogin, onGoogleCred
     }
     setBusy(true)
     try {
-      triggerSuccessOverlay()
       const message = await onLogin(mail, password)
       if (message) {
-        if (successTimerRef.current) window.clearTimeout(successTimerRef.current)
-        setShowSuccess(false)
         setError(message)
         return
       }
       setEmail('')
       setPassword('')
       setError('')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const handleSocialSubmit = async (event) => {
-    event.preventDefault()
-    if (busy) return
-    const mail = socialEmail.trim().toLowerCase()
-    if (!EMAIL_RE.test(mail)) {
-      setError('Vui lòng nhập email tài khoản liên kết hợp lệ.')
-      return
-    }
-    setBusy(true)
-    try {
       triggerSuccessOverlay()
-      const msg = await onSocialLogin({
-        provider: authTab === 'facebook' ? 'facebook' : 'google',
-        email: mail,
-        name: socialName.trim() || mail.split('@')[0],
-      })
-      if (msg) {
-        if (successTimerRef.current) window.clearTimeout(successTimerRef.current)
-        setShowSuccess(false)
-        setError(msg)
-        return
-      }
-      setError('')
-      setAuthTab('email')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const handleSendOtp = () => {
-    const cleanPhone = phoneInput.replace(/\s+/g, '')
-    if (!PHONE_RE.test(cleanPhone)) {
-      setError('Số điện thoại Việt Nam chưa hợp lệ (VD: 0912345678).')
-      return
-    }
-    const generated = String(Math.floor(100000 + Math.random() * 900000))
-    setDemoOtp(generated)
-    setOtpInput(generated)
-    setOtpSent(true)
-    setError('')
-  }
-
-  const handlePhoneSubmit = async (event) => {
-    event.preventDefault()
-    if (busy) return
-    const cleanPhone = phoneInput.replace(/\s+/g, '')
-    if (!PHONE_RE.test(cleanPhone)) {
-      setError('Số điện thoại không hợp lệ.')
-      return
-    }
-    if (!/^\d{6}$/.test(otpInput.trim())) {
-      setError('Vui lòng nhập đủ 6 chữ số mã OTP.')
-      return
-    }
-    if (demoOtp && otpInput.trim() !== demoOtp.trim()) {
-      setError('Mã OTP không chính xác. Vui lòng kiểm tra lại.')
-      return
-    }
-    setBusy(true)
-    try {
-      const msg = await onPhoneLogin({ phone: cleanPhone, otp: otpInput.trim(), name: socialName.trim() })
-      if (msg) {
-        setError(msg)
-        return
-      }
-      triggerSuccessOverlay()
-      setError('')
-      setOtpSent(false)
-      setAuthTab('email')
     } finally {
       setBusy(false)
     }
@@ -406,115 +315,36 @@ export function LoginModal({ open, onClose, onLogin, onSocialLogin, onGoogleCred
           <div className="tvlk-auth-body">
             <span className="login-logo" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
               <Cloud size={20} strokeWidth={1.8} />
-              <Plane size={18} strokeWidth={1.8} />
             </span>
             <h2>Đăng nhập Mây An Nhiên</h2>
-            <p className="login-sub">Chọn đăng nhập bằng Google, Số điện thoại hoặc Email.</p>
+            <p className="login-sub">
+              {authTab === 'forgot'
+                ? 'Khôi phục mật khẩu tài khoản.'
+                : 'Đăng nhập bằng tài khoản Google hoặc Email đã đăng ký.'}
+            </p>
 
-            <div className="social-login-section two-col">
-              <button type="button" className={`social-btn google ${authTab === 'google' ? 'active' : ''}`} onClick={() => switchTab('google')}>
-                <svg viewBox="0 0 24 24" width="18" height="18"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" /><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" /><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" /><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" /></svg>
-                Google
-              </button>
-              <button type="button" className={`social-btn phone ${authTab === 'phone' ? 'active' : ''}`} onClick={() => switchTab('phone')}>
-                <Smartphone size={18} strokeWidth={1.8} />
-                SĐT / OTP
-              </button>
-            </div>
-
-            {authTab === 'google' && (
-              <div className="social-inline-form">
-                <div className="social-inline-head">
-                  <b style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                    <Globe size={16} strokeWidth={1.8} />
-                    <span>Đăng nhập bằng tài khoản Google</span>
-                  </b>
-                  <button type="button" className="login-link" onClick={() => switchTab('email')}>Dùng Email</button>
-                </div>
-
-                {!googleConfigLoaded ? (
-                  <p style={{ margin: '10px 0', fontSize: 13.5, color: '#64748b' }}>Đang kiểm tra cấu hình Google OAuth…</p>
-                ) : googleClientId ? (
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, padding: '10px 0' }}>
-                    <div ref={googleBtnRef} style={{ minHeight: 44, display: 'flex', justifyContent: 'center' }} />
-                    <small style={{ color: '#64748b', textAlign: 'center', fontSize: 12.5 }}>
-                      Hỗ trợ mọi tài khoản Gmail cá nhân của bạn và khách hàng.
-                    </small>
-                  </div>
-                ) : (
-                  <div style={{
-                    background: '#fffbeb',
-                    border: '1px solid #fcd34d',
-                    borderRadius: 8,
-                    padding: '12px 14px',
-                    fontSize: 13,
-                    color: '#92400e',
-                    lineHeight: 1.55,
-                  }}>
-                    <strong>Chưa cấu hình Google OAuth Client ID</strong>
-                    <p style={{ margin: '6px 0 0' }}>
-                      Để bật đăng nhập bằng Gmail thật, tạo OAuth 2.0 Client ID (Web) tại Google Cloud Console, thêm Authorized JavaScript origin <code>{typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5175'}</code>, rồi điền <code>GOOGLE_CLIENT_ID=...</code> vào file <code>.env</code> và khởi động lại server.
-                    </p>
-                  </div>
-                )}
-
-                {busy && <p style={{ margin: '8px 0 0', fontSize: 13, color: '#0d9488', textAlign: 'center' }}>Đang xác thực với Google…</p>}
-                {error && <p className="login-error" role="alert">{error}</p>}
-              </div>
-            )}
-
-            {authTab === 'phone' && (
-              <form onSubmit={handlePhoneSubmit} className="social-inline-form" noValidate>
-                <div className="social-inline-head">
-                  <b style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                    <Smartphone size={16} strokeWidth={1.8} />
-                    <span>Đăng nhập bằng Số điện thoại</span>
-                  </b>
-                  <button type="button" className="login-link" onClick={() => switchTab('email')}>Dùng Email</button>
-                </div>
-                <label className="login-field">
-                  <span>Số điện thoại</span>
-                  <span className="password-row">
-                    <input
-                      type="tel"
-                      value={phoneInput}
-                      maxLength={15}
-                      placeholder="0912 345 678"
-                      onChange={(e) => { setPhoneInput(e.target.value); setError('') }}
-                    />
-                    <button type="button" onClick={handleSendOtp}>
-                      {otpSent ? 'Gửi lại' : 'Gửi OTP'}
-                    </button>
-                  </span>
-                </label>
-                {otpSent && (
-                  <>
-                    <p className="otp-demo-hint" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                      <Mail size={15} strokeWidth={1.8} />
-                      <span>Mã OTP xác thực của bạn: <b>{demoOtp}</b></span>
-                    </p>
-                    <label className="login-field">
-                      <span>Nhập mã OTP (6 chữ số)</span>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={6}
-                        value={otpInput}
-                        placeholder="Nhập 6 số OTP"
-                        onChange={(e) => { setOtpInput(e.target.value); setError('') }}
-                      />
-                    </label>
-                  </>
-                )}
-                {error && <p className="login-error" role="alert">{error}</p>}
-                <button className="login-submit tvlk-auth-primary-btn" type="submit" disabled={busy || !otpSent}>
-                  {busy ? 'Đang xác thực…' : 'Xác nhận & Đăng nhập'}
-                </button>
-              </form>
-            )}
-
-            {authTab === 'email' && (
+            {authTab !== 'forgot' && (
               <>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, padding: '8px 0 4px' }}>
+                  {!googleConfigLoaded ? (
+                    <p style={{ margin: '6px 0', fontSize: 13.5, color: '#64748b' }}>Đang tải nút đăng nhập Google…</p>
+                  ) : googleClientId ? (
+                    <div ref={googleBtnRef} style={{ minHeight: 44, display: 'flex', justifyContent: 'center', width: '100%' }} />
+                  ) : (
+                    <div style={{
+                      background: '#fffbeb',
+                      border: '1px solid #fcd34d',
+                      borderRadius: 8,
+                      padding: '10px 14px',
+                      fontSize: 13,
+                      color: '#92400e',
+                      lineHeight: 1.5,
+                    }}>
+                      <strong>Chưa cấu hình Google OAuth Client ID</strong>
+                    </div>
+                  )}
+                </div>
+
                 <div className="login-divider">
                   <span>hoặc đăng nhập bằng email</span>
                 </div>
@@ -562,6 +392,15 @@ export function LoginModal({ open, onClose, onLogin, onSocialLogin, onGoogleCred
                     {busy ? 'Đang đăng nhập…' : 'Đăng nhập'}
                   </button>
                 </form>
+
+                {onSwitchToRegister && (
+                  <p className="login-note">
+                    Chưa có tài khoản?{' '}
+                    <button type="button" onClick={onSwitchToRegister} className="login-link">
+                      Đăng ký ngay
+                    </button>
+                  </p>
+                )}
               </>
             )}
 
@@ -572,7 +411,7 @@ export function LoginModal({ open, onClose, onLogin, onSocialLogin, onGoogleCred
                     <KeyRound size={16} strokeWidth={1.8} />
                     <span>Khôi phục mật khẩu</span>
                   </b>
-                  <button type="button" className="login-link" onClick={() => switchTab('email')}>Dùng Email</button>
+                  <button type="button" className="login-link" onClick={() => switchTab('google')}>Quay lại</button>
                 </div>
                 {!forgotOtpSent ? (
                   <>
@@ -629,15 +468,6 @@ export function LoginModal({ open, onClose, onLogin, onSocialLogin, onGoogleCred
               </form>
             )}
 
-            {onSwitchToRegister && (
-              <p className="login-note">
-                Chưa có tài khoản?{' '}
-                <button type="button" onClick={onSwitchToRegister} className="login-link">
-                  Đăng ký ngay
-                </button>
-              </p>
-            )}
-            <small className="login-note">Mật khẩu chỉ được gửi tới máy chủ Mây An Nhiên (cùng nguồn gốc) để đối soát và không bao giờ lưu ở trình duyệt.</small>
           </div>
         )}
 
@@ -797,7 +627,6 @@ export function RegisterModal({ open, onClose, onRegister, onGoogleCredential, o
         <div className="tvlk-auth-body">
           <span className="login-logo" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
             <Cloud size={20} strokeWidth={1.8} />
-            <Plane size={18} strokeWidth={1.8} />
             <UserPlus size={18} strokeWidth={1.8} />
           </span>
           <h2>Đăng ký Mây An Nhiên</h2>

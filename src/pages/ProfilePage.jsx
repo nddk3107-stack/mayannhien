@@ -1,44 +1,28 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import {
   ArrowLeft,
-  Check,
   CheckCircle2,
   Lock,
   User,
-  Wallet,
-  Zap,
-  ArrowUpRight,
-  ArrowDownLeft,
-  RefreshCw,
-  PlusCircle,
-  Clock,
   ShieldCheck,
   Camera,
   Trash2,
-  Award,
   Users,
   AlertTriangle,
   Edit2,
   Plus,
-  Sparkles,
   LogOut,
   X,
-  Phone,
-  Mail,
-  CreditCard,
 } from 'lucide-react'
 import { PageHero } from '../components/SharedUI.jsx'
-import DepositModal from '../components/DepositModal.jsx'
 import { apiFetch } from '../services/api.js'
 import { useRealtime } from '../realtime/RealtimeContext.jsx'
-import { formatCurrency } from '../data/constants.js'
 
 const PHONE_REGEX = /^(0|\+84)[0-9]{9}$/
 
 export default function ProfilePage({ session, onUpdateSession, onRequireLogin, onBack, notify, onLogout }) {
-  const [activeTab, setActiveTab] = useState('overview') // 'overview' | 'passengers' | 'security'
+  const [activeTab, setActiveTab] = useState('security') // 'security' | 'passengers'
   const [profile, setProfile] = useState(null)
-  const [loyalty, setLoyalty] = useState(null)
 
   // Avatar states
   const fileInputRef = useRef(null)
@@ -80,14 +64,9 @@ export default function ProfilePage({ session, onUpdateSession, onRequireLogin, 
 
   // Logout all modal/state
   const [loggingOutAll, setLoggingOutAll] = useState(false)
-
-  // Trạng thái Ví Mây An Nhiên
-  const [wallet, setWallet] = useState({ balance: 0, transactions: [] })
-  const [depositOpen, setDepositOpen] = useState(false)
-  const [refreshingWallet, setRefreshingWallet] = useState(false)
   const { subscribe } = useRealtime()
 
-  // 1. Tải thông tin hồ sơ & loyalty
+  // 1. Tải thông tin hồ sơ
   const loadProfile = useCallback(async () => {
     try {
       const res = await apiFetch('/api/profile')
@@ -95,37 +74,13 @@ export default function ProfilePage({ session, onUpdateSession, onRequireLogin, 
         setProfile(res.data.user)
         setName(res.data.user.name || '')
         setPhone(res.data.user.phone || '')
-        if (res.data.loyalty) {
-          setLoyalty(res.data.loyalty)
-        }
-        if (res.data.wallet) {
-          setWallet(res.data.wallet)
-        }
       }
     } catch {
       // offline / lỗi mạng
     }
   }, [])
 
-  // 2. Tải số dư ví
-  const loadWallet = useCallback(async () => {
-    setRefreshingWallet(true)
-    try {
-      const res = await apiFetch('/api/payment/wallet')
-      if (res.ok && res.data) {
-        setWallet({
-          balance: Number(res.data.balance) || 0,
-          transactions: Array.isArray(res.data.transactions) ? res.data.transactions : [],
-        })
-      }
-    } catch {
-      /* bỏ qua */
-    } finally {
-      setRefreshingWallet(false)
-    }
-  }, [])
-
-  // 3. Tải danh sách hành khách đã lưu
+  // 2. Tải danh sách hành khách đã lưu
   const loadPassengers = useCallback(async () => {
     setLoadingPassengers(true)
     try {
@@ -143,20 +98,12 @@ export default function ProfilePage({ session, onUpdateSession, onRequireLogin, 
   useEffect(() => {
     if (!session) return
     loadProfile()
-    loadWallet()
     loadPassengers()
-  }, [session, loadProfile, loadWallet, loadPassengers])
+  }, [session, loadProfile, loadPassengers])
 
   // Lắng nghe sự kiện Real-Time qua WebSocket
   useEffect(() => {
     if (!session || !subscribe) return
-
-    const unsubBalance = subscribe('user:balance:updated', (payload) => {
-      const data = payload?.data || payload
-      if (data && (Number(data.userId) === Number(session.id) || !data.userId)) {
-        loadWallet()
-      }
-    })
 
     const unsubAvatar = subscribe('user:avatar:updated', (payload) => {
       const data = payload?.data || payload
@@ -174,11 +121,10 @@ export default function ProfilePage({ session, onUpdateSession, onRequireLogin, 
     })
 
     return () => {
-      unsubBalance?.()
       unsubAvatar?.()
       unsubPassengers?.()
     }
-  }, [session, subscribe, loadWallet, loadPassengers, onUpdateSession])
+  }, [session, subscribe, loadPassengers, onUpdateSession])
 
   if (!session) {
     return (
@@ -424,19 +370,6 @@ export default function ProfilePage({ session, onUpdateSession, onRequireLogin, 
     }
   }
 
-  const formatTxDate = (isoStr) => {
-    if (!isoStr) return ''
-    try {
-      const d = new Date(isoStr)
-      return `${d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} ${d.toLocaleDateString('vi-VN')}`
-    } catch {
-      return String(isoStr)
-    }
-  }
-
-  const currentTier = loyalty?.tier || profile?.memberTier || 'Thành viên'
-  const currentTierKey = currentTier === 'Kim Cương' ? 'diamond' : currentTier === 'Vàng' ? 'gold' : currentTier === 'Bạc' ? 'silver' : 'member'
-
   const userInitial = (profile?.name || session.name || 'U').charAt(0).toUpperCase()
   const currentAvatar = profile?.avatarUrl || session.avatarUrl
 
@@ -449,20 +382,7 @@ export default function ProfilePage({ session, onUpdateSession, onRequireLogin, 
       <PageHero
         icon={<User size={28} strokeWidth={1.8} />}
         title="Hồ sơ khách hàng Mây An Nhiên"
-        text="Quản lý ảnh đại diện, danh bạ hành khách đã lưu, số dư ví SePay và bảo mật tài khoản."
-      />
-
-      {/* MODAL NẠP TIỀN VÍ */}
-      <DepositModal
-        isOpen={depositOpen}
-        onClose={() => setDepositOpen(false)}
-        session={session}
-        currentBalance={wallet.balance}
-        onSuccess={({ balance: nextBal }) => {
-          setWallet((prev) => ({ ...prev, balance: nextBal }))
-          loadWallet()
-        }}
-        notify={notify}
+        text="Quản lý thông tin cá nhân, ảnh đại diện, danh bạ hành khách đã lưu và bảo mật tài khoản."
       />
 
       {/* THẺ TỔNG QUAN USER & AVATAR (HERO AVATAR CARD) */}
@@ -509,20 +429,6 @@ export default function ProfilePage({ session, onUpdateSession, onRequireLogin, 
         <div className="profile-user-info-meta">
           <h2>{profile?.name || session.name}</h2>
           <p>{profile?.email || session.email} · {profile?.phone || 'Chưa cập nhật SĐT'}</p>
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-            <span className={`profile-tier-badge tier-${currentTierKey}`}>
-              <Award size={14} strokeWidth={2} />
-              Hạng: {currentTier}
-            </span>
-            <span className="profile-tier-badge" style={{ background: 'rgba(2, 132, 199, 0.1)', color: '#0284c7' }}>
-              <Sparkles size={14} strokeWidth={2} />
-              {loyalty?.points || profile?.loyaltyPoints || 0} điểm thưởng
-            </span>
-            <span className="profile-tier-badge" style={{ background: 'rgba(16, 185, 129, 0.1)', color: '#059669' }}>
-              <Wallet size={14} strokeWidth={2} />
-              Ví: {formatCurrency(wallet.balance || 0)}
-            </span>
-          </div>
           {avatarErr && <p style={{ color: '#ef4444', fontSize: '13px', margin: '8px 0 0' }}>{avatarErr}</p>}
           {avatarSuccess && <p style={{ color: '#16a34a', fontSize: '13px', margin: '8px 0 0' }}>{avatarSuccess}</p>}
         </div>
@@ -532,11 +438,11 @@ export default function ProfilePage({ session, onUpdateSession, onRequireLogin, 
       <nav className="profile-tabs-header" aria-label="Profile navigation tabs">
         <button
           type="button"
-          className={`profile-tab-btn ${activeTab === 'overview' ? 'active' : ''}`}
-          onClick={() => setActiveTab('overview')}
+          className={`profile-tab-btn ${activeTab === 'security' ? 'active' : ''}`}
+          onClick={() => setActiveTab('security')}
         >
-          <Wallet size={17} strokeWidth={2} />
-          <span>Tổng quan, Thẻ hạng & Ví</span>
+          <ShieldCheck size={17} strokeWidth={2} />
+          <span>Thông tin cá nhân & Bảo mật</span>
         </button>
         <button
           type="button"
@@ -546,164 +452,7 @@ export default function ProfilePage({ session, onUpdateSession, onRequireLogin, 
           <Users size={17} strokeWidth={2} />
           <span>Hành khách đã lưu ({passengers.length})</span>
         </button>
-        <button
-          type="button"
-          className={`profile-tab-btn ${activeTab === 'security' ? 'active' : ''}`}
-          onClick={() => setActiveTab('security')}
-        >
-          <ShieldCheck size={17} strokeWidth={2} />
-          <span>Thông tin cá nhân & Bảo mật</span>
-        </button>
       </nav>
-
-      {/* ========================================================================= */}
-      {/* TAB 1: TỔNG QUAN, HẠNG THÀNH VIÊN & VÍ MÂY AN NHIÊN                       */}
-      {/* ========================================================================= */}
-      {activeTab === 'overview' && (
-        <div>
-          {/* THẺ HẠNG THÀNH VIÊN (LOYALTY TIER CARD) */}
-          <div className={`loyalty-hero-card ${currentTierKey}`}>
-            <div className="loyalty-top-row">
-              <div className="loyalty-tier-title">
-                <Award size={28} strokeWidth={2.2} />
-                <span>Hạng Thành Viên: {currentTier}</span>
-              </div>
-              <div className="loyalty-points-pill">
-                <Sparkles size={16} strokeWidth={2} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-                <span>{loyalty?.points || profile?.loyaltyPoints || 0} Điểm thưởng (1đ = 1đ)</span>
-              </div>
-            </div>
-
-            <p style={{ margin: '0 0 12px', fontSize: '14px', opacity: 0.9 }}>
-              Tích lũy tự động <b>1%</b> giá trị cho mọi đơn đặt phòng khách sạn & resort khi hoàn tất thanh toán.
-            </p>
-
-            {/* THANH TIẾN TRÌNH LÊN HẠNG */}
-            <div className="loyalty-progress-container">
-              <div className="loyalty-progress-bar-bg">
-                <div
-                  className="loyalty-progress-bar-fill"
-                  style={{ width: `${loyalty?.progressPct || 0}%` }}
-                />
-              </div>
-              <div className="loyalty-progress-meta">
-                <span>Tổng chi tiêu: <b>{formatCurrency(loyalty?.totalSpent || profile?.totalSpent || 0)}</b></span>
-                <span>
-                  {loyalty?.nextTier
-                    ? `Còn thiếu ${formatCurrency(loyalty.needed)} để thăng hạng ${loyalty.nextTier}`
-                    : 'Chúc mừng! Bạn đã đạt hạng Kim Cương cao nhất.'}
-                </span>
-              </div>
-            </div>
-
-            {/* QUYỀN LỢI HẠNG THÀNH VIÊN */}
-            <div className="loyalty-perks-row">
-              <span>✓ Tích lũy 1% tiền thưởng</span>
-              <span>✓ Hỗ trợ CSKH 24/7</span>
-              <span>✓ Đổi điểm thanh toán trực tiếp</span>
-              {currentTierKey !== 'member' && <span>✓ Giảm thêm 3-5% phòng khách sạn chọn lọc</span>}
-              {currentTierKey === 'diamond' && <span>✓ Ưu tiên nhận phòng sớm & trả phòng muộn</span>}
-            </div>
-          </div>
-
-          {/* KHỐI VÍ MÂY AN NHIÊN PAY */}
-          <div className="wallet-card-container" style={{ marginBottom: 28 }}>
-            <div className="wallet-hero-card">
-              <div className="wallet-hero-left">
-                <div className="wallet-pill-label">
-                  <Wallet size={16} strokeWidth={2} />
-                  <span>Ví Mây An Nhiên Pay</span>
-                  <span className="wallet-status-dot" title="Sẵn sàng 24/7" />
-                </div>
-                <div className="wallet-balance-row">
-                  <span className="wallet-balance-label">Số dư khả dụng</span>
-                  <h2 className="wallet-balance-amount">{formatCurrency(wallet.balance || 0)}</h2>
-                </div>
-                <p className="wallet-hero-desc">
-                  Tự động thanh toán ngay lập tức khi đặt phòng khách sạn &amp; resort. Nạp tiền qua SePay VietQR khớp lệnh sau 3 giây.
-                </p>
-              </div>
-
-              <div className="wallet-hero-right">
-                <button
-                  type="button"
-                  className="wallet-deposit-cta-btn"
-                  onClick={() => setDepositOpen(true)}
-                >
-                  <PlusCircle size={18} strokeWidth={2.2} />
-                  <span>Nạp tiền qua SePay VietQR</span>
-                </button>
-                <button
-                  type="button"
-                  className="wallet-refresh-btn"
-                  onClick={loadWallet}
-                  disabled={refreshingWallet}
-                  title="Làm mới số dư"
-                >
-                  <RefreshCw size={15} className={refreshingWallet ? 'spin' : ''} />
-                  <span>{refreshingWallet ? 'Đang cập nhật…' : 'Làm mới số dư'}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* LỊCH SỬ GIAO DỊCH VÍ */}
-            <div className="wallet-history-card">
-              <div className="wallet-history-head">
-                <div className="history-head-title">
-                  <Clock size={18} strokeWidth={1.8} style={{ color: '#0284c7' }} />
-                  <h3>Lịch sử biến động số dư</h3>
-                </div>
-                <span className="tx-count-pill">{wallet.transactions?.length || 0} giao dịch gần nhất</span>
-              </div>
-
-              {Array.isArray(wallet.transactions) && wallet.transactions.length > 0 ? (
-                <div className="wallet-tx-list">
-                  {wallet.transactions.map((tx) => {
-                    const isDeposit = tx.type === 'deposit' || tx.amount > 0
-                    return (
-                      <div key={tx.id} className="wallet-tx-item">
-                        <div
-                          className="tx-icon-wrap"
-                          style={{
-                            background: isDeposit ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.12)',
-                            color: isDeposit ? '#059669' : '#dc2626',
-                          }}
-                        >
-                          {isDeposit ? <ArrowDownLeft size={18} strokeWidth={2.2} /> : <ArrowUpRight size={18} strokeWidth={2.2} />}
-                        </div>
-                        <div className="tx-info-wrap">
-                          <strong className="tx-title">
-                            {isDeposit ? 'Nạp tiền vào ví qua SePay VietQR' : `Thanh toán đơn hàng ${tx.booking_code || ''}`}
-                          </strong>
-                          <span className="tx-meta">
-                            {formatTxDate(tx.created_at)}
-                            {tx.reference_code && ` · Mã: ${tx.reference_code}`}
-                            {tx.description && ` · ${tx.description}`}
-                          </span>
-                        </div>
-                        <div className="tx-amount-wrap">
-                          <strong className={`tx-amount ${isDeposit ? 'deposit' : 'payment'}`}>
-                            {isDeposit ? `+${formatCurrency(tx.amount)}` : `-${formatCurrency(Math.abs(tx.amount))}`}
-                          </strong>
-                          <small className="tx-balance-after">
-                            Số dư sau: {formatCurrency(tx.balance_after)}
-                          </small>
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              ) : (
-                <div className="wallet-empty-tx">
-                  <Zap size={32} strokeWidth={1.5} style={{ color: '#94a3b8' }} />
-                  <p>Chưa có giao dịch biến động số dư nào.</p>
-                  <small>Bấm "Nạp tiền qua SePay VietQR" để nạp tiền vào ví và trải nghiệm thanh toán 1-chạm thuận tiện.</small>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* ========================================================================= */}
       {/* TAB 2: HÀNH KHÁCH ĐÃ LƯU (SAVED PASSENGERS CRUD)                           */}
@@ -1029,7 +778,7 @@ export default function ProfilePage({ session, onUpdateSession, onRequireLogin, 
                 Quản lý phiên đăng nhập & Thiết bị
               </h3>
               <p style={{ fontSize: '13px', lineHeight: 1.6, margin: '0 0 14px', opacity: 0.9 }}>
-                Nếu bạn nghi ngờ tài khoản bị lộ hoặc đăng nhập trên thiết bị công cộng, hãy sử dụng tính năng này để tăng phiên bảo mật (Token Version), hủy toàn bộ token và phiên làm việc đang mở trên tất cả các trình duyệt.
+                Nếu bạn nghi ngờ tài khoản bị lộ hoặc đăng nhập trên thiết bị công cộng, hãy bấm nút bên dưới để đăng xuất tài khoản khỏi tất cả các trình duyệt và thiết bị khác.
               </p>
               <button
                 type="button"
@@ -1053,21 +802,6 @@ export default function ProfilePage({ session, onUpdateSession, onRequireLogin, 
               </button>
             </div>
           </div>
-
-          <aside className="checkout-side">
-            <div className="booking-summary">
-              <h3>Bảo mật & Kiểm soát</h3>
-              <p className="muted" style={{ fontSize: '13px', lineHeight: 1.6 }}>
-                Hệ thống Mây An Nhiên áp dụng chuẩn bảo mật phiên làm việc và kiểm soát thiết bị đăng nhập để chống chiếm đoạt tài khoản.
-              </p>
-              <ul className="ins-perks" style={{ marginTop: 16 }}>
-                <li><Check size={14} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Chống Mass Assignment (không cho phép sửa email, quyền, điểm)</li>
-                <li><Check size={14} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Kiểm soát phiên đồng thời qua Token Version</li>
-                <li><Check size={14} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Mã hóa mật khẩu an toàn với Scrypt / Argon2</li>
-                <li><Check size={14} strokeWidth={1.8} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Ghi vết lịch sử Audit Logs cho mọi hành vi nhạy cảm</li>
-              </ul>
-            </div>
-          </aside>
         </div>
       )}
     </section>

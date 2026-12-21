@@ -64,6 +64,18 @@ export default defineConfig({
         target: process.env.VITE_DEV_API || 'http://localhost:3001',
         changeOrigin: true,
         ws: true,
+        configure: (proxy) => {
+          proxy.on('error', (err) => {
+            if (err?.code === 'ECONNABORTED' || err?.code === 'ECONNRESET' || err?.code === 'EPIPE') return
+            console.error('[vite-proxy]', err?.message || err)
+          })
+          proxy.on('proxyReqWs', (_proxyReq, _req, socket) => {
+            socket.on('error', (err) => {
+              if (err?.code === 'ECONNABORTED' || err?.code === 'ECONNRESET' || err?.code === 'EPIPE') return
+              console.error('[vite-ws-socket]', err?.message || err)
+            })
+          })
+        },
       },
       '/uploads': {
         target: process.env.VITE_DEV_API || 'http://localhost:3001',

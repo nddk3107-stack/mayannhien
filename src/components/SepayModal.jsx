@@ -1,18 +1,15 @@
 // src/components/SepayModal.jsx — Cổng thanh toán VietQR tự động qua SePay 24/7.
 // Hỗ trợ quét mã VietQR, thanh toán trực tiếp trên Cốc Cốc, tự động cập nhật Real-Time qua WebSocket và kiểm thử tức thì.
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useRef, useCallback } from 'react'
 import {
   CheckCircle2,
   Copy,
-  ExternalLink,
   Loader2,
   QrCode,
   ShieldCheck,
   Timer,
   X,
-  Zap,
   Building,
-  CreditCard,
   FileDown,
 } from 'lucide-react'
 import { apiFetch, API_BASE } from '../services/api.js'
@@ -27,22 +24,27 @@ export default function SepayModal({
   notify,
 }) {
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [payInfo, setPayInfo] = useState(null)
   const [copiedField, setCopiedField] = useState(null)
   const [isPaid, setIsPaid] = useState(false)
   const [timeLeft, setTimeLeft] = useState(900) // 15 phút đếm ngược
   const [downloadingPdf, setDownloadingPdf] = useState(false)
+  const [retryNonce, setRetryNonce] = useState(0)
   const pollTimerRef = useRef(null)
   const countdownTimerRef = useRef(null)
   const { subscribe } = useRealtime()
+  const isExpired = timeLeft <= 0
 
   // Reset và load thông tin thanh toán khi mở modal
   useEffect(() => {
     if (!isOpen || !booking?.code) return
 
-    setIsPaid(booking.payment_status === 'paid' || booking.status === 'Đã thanh toán')
+    setIsPaid(booking.payment_status === 'paid' || booking.paymentStatus === 'paid' || booking.status === 'Đã thanh toán')
     setTimeLeft(900)
     setLoading(true)
+    setLoadError('')
+    setPayInfo(null)
 
     let isMounted = true
     apiFetch(`/api/payment/sepay/info/${encodeURIComponent(booking.code)}`)
@@ -54,11 +56,17 @@ export default function SepayModal({
             setIsPaid(true)
           }
         } else {
-          notify?.('Không tải được thông tin thanh toán SePay. Thử lại sau.')
+          const msg = res.data?.error || 'Không tải được thông tin thanh toán SePay. Vui lòng thử lại.'
+          setLoadError(msg)
+          notify?.(msg)
         }
       })
       .catch(() => {
-        if (isMounted) notify?.('Lỗi kết nối máy chủ khi tạo mã VietQR.')
+        if (isMounted) {
+          const msg = 'Lỗi kết nối máy chủ khi tạo mã VietQR.'
+          setLoadError(msg)
+          notify?.(msg)
+        }
       })
       .finally(() => {
         if (isMounted) setLoading(false)
@@ -67,7 +75,7 @@ export default function SepayModal({
     return () => {
       isMounted = false
     }
-  }, [isOpen, booking?.code]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isOpen, booking?.code, retryNonce]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Đếm ngược thời gian thanh toán 15 phút
   useEffect(() => {
@@ -85,19 +93,27 @@ export default function SepayModal({
     return () => clearInterval(countdownTimerRef.current)
   }, [isOpen, isPaid])
 
+  const handlePaymentSuccess = useCallback((updatedData) => {
+    setIsPaid(true)
+    clearInterval(pollTimerRef.current)
+    clearInterval(countdownTimerRef.current)
+    notify?.(`Thanh toán thành công đơn ${booking?.code || ''}! Đã tự động xác nhận và xuất phiếu đặt phòng.`)
+    if (onSuccess) onSuccess(updatedData)
+  }, [booking?.code, notify, onSuccess])
+
   // Lắng nghe sự kiện Real-Time khi thanh toán thành công qua WebSocket
   useEffect(() => {
-    if (!isOpen || isPaid || !subscribe || !booking?.code) return
+    if (!isOpen || isPaid || isExpired || !subscribe || !booking?.code) return
 
     const unsubBookingUpdated = subscribe('booking:updated', ({ booking: updated }) => {
-      if (updated?.code === booking.code && (updated.status === 'Đã thanh toán' || updated.payment_status === 'paid')) {
+      if (updated?.code === booking.code && (updated.status === 'Đã thanh toán' || updated.payment_status === 'paid' || updated.paymentStatus === 'paid')) {
         handlePaymentSuccess(updated)
       }
     })
 
     const unsubPaymentReceived = subscribe('payment:received', (data) => {
       if (data?.bookingCode === booking.code) {
-        handlePaymentSuccess({ ...booking, status: 'Đã thanh toán', payment_status: 'paid' })
+        handlePaymentSuccess({ ...booking, status: 'Đã thanh toán', payment_status: 'paid', paymentStatus: 'paid' })
       }
     })
 
@@ -105,18 +121,18 @@ export default function SepayModal({
       unsubBookingUpdated?.()
       unsubPaymentReceived?.()
     }
-  }, [isOpen, isPaid, subscribe, booking?.code]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isOpen, isPaid, isExpired, subscribe, booking, handlePaymentSuccess])
 
-  // Polling dự phòng mỗi 3 giây trong trường hợp WebSocket bị gián đoạn
+  // Polling dự phòng mỗi 3 giây trong trường hợp WebSocket bị gián đoạn (tự dừng khi hết 15 phút)
   useEffect(() => {
-    if (!isOpen || isPaid || !booking?.code) return
+    if (!isOpen || isPaid || isExpired || !booking?.code) return
 
     pollTimerRef.current = setInterval(async () => {
       try {
         const res = await apiFetch(`/api/payment/sepay/status/${encodeURIComponent(booking.code)}`)
         if (res.ok && res.data?.paid) {
           clearInterval(pollTimerRef.current)
-          handlePaymentSuccess({ ...booking, status: 'Đã thanh toán', payment_status: 'paid' })
+          handlePaymentSuccess({ ...booking, status: 'Đã thanh toán', payment_status: 'paid', paymentStatus: 'paid' })
         }
       } catch {
         /* bỏ qua lỗi mạng poll ngầm */
@@ -124,15 +140,7 @@ export default function SepayModal({
     }, 3000)
 
     return () => clearInterval(pollTimerRef.current)
-  }, [isOpen, isPaid, booking?.code]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  const handlePaymentSuccess = (updatedData) => {
-    setIsPaid(true)
-    clearInterval(pollTimerRef.current)
-    clearInterval(countdownTimerRef.current)
-    notify?.(`Thanh toán thành công đơn ${booking.code}! Đã tự động xác nhận và xuất phiếu đặt phòng.`)
-    if (onSuccess) onSuccess(updatedData)
-  }
+  }, [isOpen, isPaid, isExpired, booking, handlePaymentSuccess])
 
   // Sao chép nhanh số tài khoản / số tiền / nội dung chuyển khoản
   const copyToClipboard = async (text, fieldName) => {
@@ -177,8 +185,11 @@ export default function SepayModal({
   const formattedTime = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
 
   const amount = payInfo?.amount || booking.total || 0
-  const qrUrl = payInfo?.qrUrl || `https://qr.sepay.vn/img?acc=${encodeURIComponent(payInfo?.accountNumber || '0901234567')}&bank=${encodeURIComponent(payInfo?.bank || 'MBBank')}&amount=${amount}&des=${encodeURIComponent(booking.code)}&template=compact`
-  const directSepayUrl = payInfo?.directUrl || 'https://my.sepay.vn'
+  const qrUrl = payInfo?.qrUrl || (
+    payInfo?.accountNumber && payInfo?.bank
+      ? `https://qr.sepay.vn/img?acc=${encodeURIComponent(payInfo.accountNumber)}&bank=${encodeURIComponent(payInfo.bank)}&amount=${amount}&des=${encodeURIComponent(booking.code)}&template=compact`
+      : ''
+  )
 
   return (
     <div className="sepay-modal-overlay" onClick={onClose} role="presentation">
@@ -253,6 +264,33 @@ export default function SepayModal({
                 <Loader2 size={36} className="spinning" color="#0284c7" />
                 <p>Đang khởi tạo mã QR và kết nối cổng SePay...</p>
               </div>
+            ) : !payInfo ? (
+              <div className="sepay-success-pane">
+                <h2>Không tải được thông tin chuyển khoản</h2>
+                <p className="sepay-success-desc">
+                  {loadError || 'Không thể lấy thông tin tài khoản thụ hưởng từ máy chủ. Vui lòng thử lại sau giây lát.'}
+                </p>
+                <div className="sepay-success-actions">
+                  <button type="button" className="sepay-btn-primary" onClick={() => setRetryNonce((n) => n + 1)}>
+                    Thử tải lại mã VietQR
+                  </button>
+                  <button type="button" className="sepay-btn-secondary" onClick={onClose}>
+                    Đóng
+                  </button>
+                </div>
+              </div>
+            ) : isExpired ? (
+              <div className="sepay-success-pane">
+                <h2>Đã hết thời gian giữ phòng (15 phút)</h2>
+                <p className="sepay-success-desc">
+                  Phiên thanh toán cho đơn <strong>{booking.code}</strong> đã hết hạn và phòng sẽ được tự động giải phóng. Vui lòng đặt lại nếu quý khách vẫn có nhu cầu.
+                </p>
+                <div className="sepay-success-actions">
+                  <button type="button" className="sepay-btn-primary" onClick={onClose}>
+                    Đóng &amp; Quay lại
+                  </button>
+                </div>
+              </div>
             ) : (
               <>
                 {/* Banner đếm ngược */}
@@ -288,7 +326,7 @@ export default function SepayModal({
                   <div className="sepay-details-column">
                     <div className="sepay-bank-summary">
                       <div className="sepay-bank-badge">
-                        <Building size={16} strokeWidth={2} /> {payInfo?.bank || 'MBBank'}
+                        <Building size={16} strokeWidth={2} /> {payInfo.bank}
                       </div>
                       <h4>Thông tin chuyển khoản chính xác</h4>
                       <p className="sepay-note-text">
@@ -301,12 +339,12 @@ export default function SepayModal({
                       <div className="sepay-field-item">
                         <div className="sepay-field-meta">
                           <small>Ngân hàng thụ hưởng</small>
-                          <strong>{payInfo?.bank || 'MBBank (Ngân hàng Quân Đội)'}</strong>
+                          <strong>{payInfo.bank}</strong>
                         </div>
                         <button
                           type="button"
                           className="sepay-copy-btn"
-                          onClick={() => copyToClipboard(payInfo?.bank || 'MBBank', 'bank')}
+                          onClick={() => copyToClipboard(payInfo.bank, 'bank')}
                         >
                           {copiedField === 'bank' ? 'Đã chép' : <><Copy size={13} /> Sao chép</>}
                         </button>
@@ -316,12 +354,12 @@ export default function SepayModal({
                       <div className="sepay-field-item">
                         <div className="sepay-field-meta">
                           <small>Chủ tài khoản</small>
-                          <strong>{payInfo?.accountName || 'PHAM MINH KHOI'}</strong>
+                          <strong>{payInfo.accountName}</strong>
                         </div>
                         <button
                           type="button"
                           className="sepay-copy-btn"
-                          onClick={() => copyToClipboard(payInfo?.accountName || 'PHAM MINH KHOI', 'name')}
+                          onClick={() => copyToClipboard(payInfo.accountName, 'name')}
                         >
                           {copiedField === 'name' ? 'Đã chép' : <><Copy size={13} /> Sao chép</>}
                         </button>
@@ -331,12 +369,12 @@ export default function SepayModal({
                       <div className="sepay-field-item highlighted">
                         <div className="sepay-field-meta">
                           <small>Số tài khoản</small>
-                          <strong className="sepay-val-accent">{payInfo?.accountNumber || '0901234567'}</strong>
+                          <strong className="sepay-val-accent">{payInfo.accountNumber}</strong>
                         </div>
                         <button
                           type="button"
                           className="sepay-copy-btn active"
-                          onClick={() => copyToClipboard(payInfo?.accountNumber || '0901234567', 'acc')}
+                          onClick={() => copyToClipboard(payInfo.accountNumber, 'acc')}
                         >
                           {copiedField === 'acc' ? 'Đã chép' : <><Copy size={13} /> Sao chép</>}
                         </button>

@@ -114,7 +114,7 @@ export default function MobileBottomNav({
 
   const isHomeActive = !notifOpen && ['home', 'hotel', 'rooms'].includes(page)
   const isBookingsActive = !notifOpen && ['bookings', 'checkout-hotel'].includes(page)
-  const isAiActive = !notifOpen && page === 'ai-planner'
+  const isAiActive = !notifOpen && page === 'ai-chat'
   const isProfileActive = !notifOpen && page === 'profile'
 
   return (
@@ -242,13 +242,13 @@ export default function MobileBottomNav({
           className={`mobile-nav-tab is-ai-tab ${isAiActive ? 'active' : ''}`}
           onClick={() => {
             setNotifOpen(false)
-            setPage('ai-planner')
+            setPage('ai-chat')
           }}
         >
           <span className="mobile-nav-icon-wrap ai-glow">
             <Sparkles size={21} strokeWidth={2.2} />
           </span>
-          <span className="mobile-nav-label">AI Lịch trình</span>
+          <span className="mobile-nav-label">Trợ lý AI</span>
         </button>
 
         <button

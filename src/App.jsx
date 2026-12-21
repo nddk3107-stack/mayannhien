@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react'
+import React, { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react'
 import {
   AlertTriangle,
   ArrowLeft,
@@ -53,13 +53,13 @@ import HotelCheckoutPage from './pages/HotelCheckoutPage.jsx'
 import BookingsPage from './pages/BookingsPage.jsx'
 import ProfilePage from './pages/ProfilePage.jsx'
 import NotFoundPage from './pages/NotFoundPage.jsx'
-import AdminApp from './pages/Admin.jsx'
-import AiPlannerPage from './pages/AiPlannerPage.jsx'
 import AiPdfChatPage from './pages/AiPdfChatPage.jsx'
-import StaffScannerPage from './pages/StaffScannerPage.jsx'
 import { FacilitiesPage, ContactPage, AboutPage } from './pages/HotelInfoPages.jsx'
 import FloatingAiWidget from './components/FloatingAiWidget.jsx'
 import AdminRoomModal from './components/AdminRoomModal.jsx'
+
+const AdminApp = lazy(() => import('./pages/Admin.jsx'))
+const StaffScannerPage = lazy(() => import('./pages/StaffScannerPage.jsx'))
 
 export default function App() {
   const [page, setPage] = useState(() => pageFromHash())
@@ -87,6 +87,7 @@ export default function App() {
   const [catalog, setCatalog] = useState({ hotels, promos, rooms: localRooms })
   const [catalogStatus, setCatalogStatus] = useState('loading')
   const [catalogNonce, setCatalogNonce] = useState(0)
+  const [contactInfo, setContactInfo] = useState(null)
 
   // Chế độ sáng / tối (mặc định giao diện Sáng mộc mạc theo chuẩn website khách sạn)
   const [theme, setTheme] = useState(() => {
@@ -284,6 +285,14 @@ export default function App() {
         if (active) setCatalogStatus('error')
       })
       .finally(() => window.clearTimeout(timeout))
+
+    fetch(`${API_BASE}/api/contact-info`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((res) => {
+        if (active && res?.data) setContactInfo(res.data)
+      })
+      .catch(() => {})
+
     return () => {
       active = false
       controller.abort()
@@ -304,8 +313,7 @@ export default function App() {
       about: 'Giới Thiệu - Mây An Nhiên Hotel',
       bookings: 'Phòng Đã Đặt - Mây An Nhiên Hotel',
       profile: 'Hồ Sơ Cá Nhân - Mây An Nhiên Hotel',
-      'ai-planner': 'Lập Lịch Trình AI - Mây An Nhiên Hotel',
-      'ai-chat': 'Trợ Lý AI PDF & Khách Sạn - Mây An Nhiên Hotel',
+      'ai-chat': 'Trợ Lý AI - Mây An Nhiên Hotel',
       'staff/scanner': 'Lễ Tân & Check-in - Mây An Nhiên Hotel',
       admin: 'Quản Trị Hệ Thống - Mây An Nhiên Hotel',
       notfound: 'Mây An Nhiên Hotel',
@@ -441,6 +449,7 @@ export default function App() {
           current
             ? {
                 ...current,
+                id: user.id ?? current.id,
                 name: user.name,
                 role: user.role,
                 avatarUrl: user.avatarUrl || user.avatar_url || '',
@@ -471,20 +480,21 @@ export default function App() {
     setBookings([])
     const res = await apiFetch('/api/auth/login', { method: 'POST', body: { email: mail, password } })
     if (res.networkError) {
-      const offlineSession = { email: mail, name: mail.split('@')[0], at: Date.now(), offline: true }
-      setSession(offlineSession)
-      setLoginOpen(false)
-      notify(`Xin chào ${offlineSession.name}! (Chế độ ngoại tuyến)`)
-      return null
+      return 'Không kết nối được máy chủ. Vui lòng kiểm tra kết nối mạng và thử lại.'
     }
     if (!res.ok) return res.data?.error || 'Đăng nhập không thành công. Vui lòng thử lại.'
     const user = res.data.user
-    const nextSession = { email: user.email, name: user.name, role: user.role, at: Date.now() }
+    const nextSession = {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      avatarUrl: user.avatarUrl || user.avatar_url || '',
+      at: Date.now(),
+    }
     setSession(nextSession)
-    setLoginOpen(false)
     notify(`Xin chào ${nextSession.name}! Bạn đã đăng nhập.`)
-    await migrateLegacyBookings(nextSession.email)
-    await refreshBookings(nextSession.email)
+    migrateLegacyBookings(nextSession.email).then(() => refreshBookings(nextSession.email))
     return null
   }
 
@@ -497,7 +507,14 @@ export default function App() {
     if (!res.ok) return res.data?.error || 'Đăng ký thất bại.'
     const user = res.data?.user
     if (!user) return 'Đăng ký thất bại.'
-    const nextSession = { email: user.email, name: user.name, role: user.role, at: Date.now() }
+    const nextSession = {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      avatarUrl: user.avatarUrl || user.avatar_url || '',
+      at: Date.now(),
+    }
     setSession(nextSession)
     setRegisterOpen(false)
     notify(`Chào mừng ${nextSession.name}! Bạn đã đăng ký và đăng nhập.`)
@@ -516,6 +533,7 @@ export default function App() {
     if (!res.ok) return res.data?.error || 'Đăng nhập Google không thành công.'
     const user = res.data.user
     const nextSession = {
+      id: user.id,
       email: user.email,
       name: user.name,
       role: user.role,
@@ -524,11 +542,9 @@ export default function App() {
       at: Date.now(),
     }
     setSession(nextSession)
-    setLoginOpen(false)
     setRegisterOpen(false)
     notify(`Xin chào ${nextSession.name}! Đăng nhập bằng Google thành công.`)
-    await migrateLegacyBookings(nextSession.email)
-    await refreshBookings(nextSession.email)
+    migrateLegacyBookings(nextSession.email).then(() => refreshBookings(nextSession.email))
     return null
   }
 
@@ -556,66 +572,6 @@ export default function App() {
     setCatalogNonce((n) => n + 1)
   }
 
-  const handleSocialLogin = async ({ provider, email, name }) => {
-    setBookings([])
-    const res = await apiFetch('/api/auth/social', {
-      method: 'POST',
-      body: { provider, email, name },
-    })
-    if (res.networkError || res.status >= 500) {
-      const offlineSession = { email, name: name || email.split('@')[0], provider, at: Date.now(), offline: true }
-      setSession(offlineSession)
-      setLoginOpen(false)
-      setRegisterOpen(false)
-      notify(`Xin chào ${offlineSession.name}! Đăng nhập bằng ${provider === 'google' ? 'Google' : 'Facebook'} thành công.`)
-      return null
-    }
-    if (!res.ok) return res.data?.error || 'Đăng nhập liên kết không thành công.'
-    const user = res.data.user
-    const nextSession = { email: user.email, name: user.name, role: user.role, provider, at: Date.now() }
-    setSession(nextSession)
-    setLoginOpen(false)
-    setRegisterOpen(false)
-    notify(`Xin chào ${nextSession.name}! Đăng nhập bằng ${provider === 'google' ? 'Google' : 'Facebook'} thành công.`)
-    await migrateLegacyBookings(nextSession.email)
-    await refreshBookings(nextSession.email)
-    return null
-  }
-
-  const handlePhoneLogin = async ({ phone, otp, name }) => {
-    setBookings([])
-    const res = await apiFetch('/api/auth/phone', {
-      method: 'POST',
-      body: { phone, otp, name },
-    })
-    if (res.networkError || res.status >= 500) {
-      const digits = phone.replace(/\D/g, '')
-      const offlineSession = {
-        email: `sdt_${digits}@mayan.vn`,
-        name: name || `Khách ${digits.slice(-4)}`,
-        phone,
-        provider: 'phone',
-        at: Date.now(),
-        offline: true,
-      }
-      setSession(offlineSession)
-      setLoginOpen(false)
-      setRegisterOpen(false)
-      notify(`Xin chào ${offlineSession.name}! Xác thực SĐT thành công.`)
-      return null
-    }
-    if (!res.ok) return res.data?.error || 'Xác thực số điện thoại thất bại.'
-    const user = res.data.user
-    const nextSession = { email: user.email, name: user.name, role: user.role, phone, provider: 'phone', at: Date.now() }
-    setSession(nextSession)
-    setLoginOpen(false)
-    setRegisterOpen(false)
-    notify(`Xin chào ${nextSession.name}! Đăng nhập bằng SĐT thành công.`)
-    await migrateLegacyBookings(nextSession.email)
-    await refreshBookings(nextSession.email)
-    return null
-  }
-
   const requireLogin = () => {
     setLoginOpen(true)
     notify('Vui lòng đăng nhập để tiếp tục thanh toán.')
@@ -627,16 +583,44 @@ export default function App() {
   }
 
   if (page === 'admin') {
-    return <AdminApp onExit={() => setPage('home')} />
+    return (
+      <Suspense fallback={<div style={{ padding: 40, textAlign: 'center' }}>Đang tải trang quản trị...</div>}>
+        <AdminApp onExit={() => setPage('home')} />
+      </Suspense>
+    )
   }
 
   if (page === 'staff/scanner') {
     return (
-      <StaffScannerPage
-        session={session}
-        onNavigate={(p) => setPage(p)}
-      />
+      <Suspense fallback={<div style={{ padding: 40, textAlign: 'center' }}>Đang tải cổng lễ tân...</div>}>
+        <StaffScannerPage
+          session={session}
+          onNavigate={(p) => setPage(p)}
+        />
+      </Suspense>
     )
+  }
+
+  const handleAiSuggestion = (sug) => {
+    if (!sug) return
+    if (sug.type === 'room' && sug.roomId) {
+      const targetRoom = roomsSource.find((r) => r.id === sug.roomId)
+      const targetHotel = catalog.hotels.find((h) => h.id === (targetRoom?.hotelId || sug.hotelId)) || catalog.hotels[0]
+      if (targetRoom) {
+        openRoomDetail(targetHotel, targetRoom)
+        return
+      }
+      setPage('hotel')
+      return
+    }
+    if (sug.type === 'page' && sug.page) {
+      setPage(sug.page)
+      if (sug.section) {
+        window.setTimeout(() => {
+          document.getElementById(sug.section)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        }, 180)
+      }
+    }
   }
 
   return (
@@ -648,9 +632,7 @@ export default function App() {
           open={loginOpen}
           onClose={() => setLoginOpen(false)}
           onLogin={handleLogin}
-          onSocialLogin={handleSocialLogin}
           onGoogleCredential={handleGoogleCredential}
-          onPhoneLogin={handlePhoneLogin}
           onSwitchToRegister={() => { setLoginOpen(false); setRegisterOpen(true) }}
         />
         <AdminRoomModal
@@ -711,6 +693,7 @@ export default function App() {
           onOpenRegister={() => setRegisterOpen(true)}
           onLogout={logout}
           onNotify={notify}
+          contactInfo={contactInfo}
         />
 
         <PwaInstallBanner />
@@ -751,6 +734,7 @@ export default function App() {
               onAdminAddRoom={openAdminAddRoom}
               onAdminEditRoom={openAdminEditRoom}
               onAdminDeleteRoom={handleAdminDeleteRoom}
+              contactInfo={contactInfo}
             />
           )}
 
@@ -768,11 +752,20 @@ export default function App() {
               onAdminAddRoom={openAdminAddRoom}
               onAdminEditRoom={openAdminEditRoom}
               onAdminDeleteRoom={handleAdminDeleteRoom}
+              contactInfo={contactInfo}
             />
           )}
 
           {page === 'facilities' && <FacilitiesPage onNavigate={setPage} />}
-          {page === 'contact' && <ContactPage onNavigate={setPage} notify={notify} />}
+          {page === 'contact' && (
+            <ContactPage
+              onNavigate={setPage}
+              notify={notify}
+              contactInfo={contactInfo}
+              isAdmin={isAdmin}
+              onContactSaved={(next) => setContactInfo(next)}
+            />
+          )}
           {page === 'about' && <AboutPage onNavigate={setPage} />}
 
           {page === 'notfound' && <NotFoundPage onHome={() => setPage('home')} />}
@@ -852,16 +845,21 @@ export default function App() {
                   if (!res.ok) {
                     notify(res.networkError ? 'Không kết nối được máy chủ. Thử lại sau.'
                       : (res.data?.error || 'Không thể hủy đơn hàng.'))
-                    return
+                    return null
                   }
+                  const updatedBooking = res.data?.booking || null
                   setBookings((current) => current.map((booking) => (
-                    booking.code === code ? { ...booking, status: 'Đã hủy' } : booking
+                    booking.code === code
+                      ? { ...booking, ...(updatedBooking || {}), status: 'Đã hủy' }
+                      : booking
                   )))
-                  notify(`Đã hủy đặt chỗ ${code}`)
+                  notify(`Đã hủy đặt phòng ${code}`)
+                  return updatedBooking || { code, status: 'Đã hủy' }
                 }}
                 onExplore={() => setPage('home')}
                 notify={notify}
                 onOpenSepay={(b) => setSepayBooking(b)}
+                contactInfo={contactInfo}
               />
             ) : (
               <section className="page container bookings-page">
@@ -900,35 +898,18 @@ export default function App() {
           {page === 'ai-chat' && (
             <AiPdfChatPage
               onNavigate={(p) => setPage(p)}
+              onNavigateSuggestion={handleAiSuggestion}
               notify={notify}
-            />
-          )}
-
-          {page === 'ai-planner' && (
-            <AiPlannerPage
-              session={session}
-              onNavigate={(p) => setPage(p)}
-              onBookHotel={(hotel, room, stayDates) => {
-                if (stayDates?.depart && stayDates?.ret) {
-                  setDates({ depart: stayDates.depart, ret: stayDates.ret })
-                }
-                if (hotel && room) {
-                  openRoomCheckout(hotel, room)
-                } else if (hotel) {
-                  openRooms(hotel)
-                } else {
-                  setPage('hotel')
-                }
-              }}
             />
           )}
         </main>
 
-        <Footer onNavigate={setPage} />
+        <Footer onNavigate={setPage} contactInfo={contactInfo} />
 
         <FloatingAiWidget
           page={page}
           onOpenFullChat={() => setPage('ai-chat')}
+          onNavigateSuggestion={handleAiSuggestion}
         />
 
         <MobileBottomNav

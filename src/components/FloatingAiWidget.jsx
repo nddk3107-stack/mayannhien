@@ -1,9 +1,9 @@
-// src/components/FloatingAiWidget.jsx — Nút & hộp chat AI nhanh góc màn hình
+// src/components/FloatingAiWidget.jsx — Nút & hộp chat AI nhanh góc màn hình (kèm link gợi ý bấm được)
 import { useState } from 'react'
-import { Bot, FileText, Loader2, Maximize2, MessageCircle, Send, X } from 'lucide-react'
+import { ArrowRight, Bot, BedDouble, Loader2, Maximize2, MessageCircle, Send, Tag, X } from 'lucide-react'
 import { apiFetch } from '../services/api.js'
 
-export default function FloatingAiWidget({ page, onOpenFullChat }) {
+export default function FloatingAiWidget({ page, onOpenFullChat, onNavigateSuggestion }) {
   const [open, setOpen] = useState(false)
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
@@ -11,7 +11,10 @@ export default function FloatingAiWidget({ page, onOpenFullChat }) {
     {
       id: 'w-init',
       role: 'assistant',
-      content: 'Xin chào! Bạn cần hỏi về giá phòng, ưu đãi hay nội dung file PDF đã tải lên?',
+      content: 'Xin chào quý khách! Em có thể hỗ trợ tư vấn phòng, bảng giá, tiện nghi, mã ưu đãi hoặc hướng dẫn đặt/hủy phòng ngay ạ.',
+      suggestions: [
+        { type: 'page', page: 'hotel', label: 'Xem tất cả hạng phòng', subtitle: 'Khám phá phòng & giá trực tiếp' },
+      ],
     },
   ])
 
@@ -40,6 +43,7 @@ export default function FloatingAiWidget({ page, onOpenFullChat }) {
           role: 'assistant',
           content: reply,
           sourcesCount: res.data?.data?.sources?.length || 0,
+          suggestions: Array.isArray(res.data?.data?.suggestions) ? res.data.data.suggestions : [],
         },
       ])
     } finally {
@@ -59,7 +63,7 @@ export default function FloatingAiWidget({ page, onOpenFullChat }) {
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <button
                 type="button"
-                title="Mở toàn màn hình để tải file PDF"
+                title="Mở toàn màn hình"
                 onClick={() => { setOpen(false); onOpenFullChat?.() }}
               >
                 <Maximize2 size={15} />
@@ -74,10 +78,44 @@ export default function FloatingAiWidget({ page, onOpenFullChat }) {
             {messages.map((m) => (
               <div key={m.id} className={`vh-ai-float-msg ${m.role}`}>
                 <div style={{ whiteSpace: 'pre-line' }}>{m.content.replace(/\*\*/g, '')}</div>
-                {m.sourcesCount > 0 && (
-                  <small className="vh-ai-float-src">
-                    <FileText size={11} /> Dựa trên {m.sourcesCount} nguồn trích dẫn
-                  </small>
+
+                {Array.isArray(m.suggestions) && m.suggestions.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10 }}>
+                    {m.suggestions.map((sug, idx) => (
+                      <button
+                        key={`${sug.roomId || sug.page || sug.label}-${idx}`}
+                        type="button"
+                        onClick={() => {
+                          onNavigateSuggestion?.(sug)
+                          setOpen(false)
+                        }}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                          width: '100%',
+                          textAlign: 'left',
+                          padding: '8px 10px',
+                          borderRadius: 8,
+                          border: '1px solid #2ec1ac',
+                          background: 'rgba(46, 193, 172, 0.08)',
+                          color: '#0f766e',
+                          cursor: 'pointer',
+                          fontSize: 12.5,
+                        }}
+                      >
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
+                          {sug.type === 'room' ? <BedDouble size={14} style={{ flexShrink: 0 }} /> : <Tag size={14} style={{ flexShrink: 0 }} />}
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            <strong style={{ display: 'block', fontSize: 12.5 }}>{sug.label}</strong>
+                            {sug.subtitle && <small style={{ color: '#475569', fontSize: 11 }}>{sug.subtitle}</small>}
+                          </span>
+                        </span>
+                        <ArrowRight size={14} style={{ flexShrink: 0 }} />
+                      </button>
+                    ))}
+                  </div>
                 )}
               </div>
             ))}
@@ -93,7 +131,7 @@ export default function FloatingAiWidget({ page, onOpenFullChat }) {
               type="button"
               onClick={() => { setOpen(false); onOpenFullChat?.() }}
             >
-              <FileText size={13} /> Tải file PDF &amp; hỏi đáp chi tiết →
+              <Bot size={13} /> Mở Trợ lý AI toàn màn hình →
             </button>
           </div>
 
@@ -101,7 +139,7 @@ export default function FloatingAiWidget({ page, onOpenFullChat }) {
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Hỏi nhanh về phòng hoặc PDF..."
+              placeholder="Hỏi về giá phòng, tiện nghi, hướng dẫn..."
               disabled={loading}
             />
             <button type="submit" disabled={loading || !input.trim()} aria-label="Gửi">

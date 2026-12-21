@@ -103,6 +103,7 @@ export default function HomePage({
   onAdminAddRoom,
   onAdminEditRoom,
   onAdminDeleteRoom,
+  contactInfo,
 }) {
   const { catalog } = useContext(CatalogCtx)
   const [slideIdx, setSlideIdx] = useState(0)
@@ -451,38 +452,71 @@ export default function HomePage({
 
           <div className="vh-reach-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))' }}>
             <div className="vh-info-card">
-              <h3>Thông Tin Khách Sạn</h3>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 14 }}>
+                <h3 style={{ margin: 0 }}>Thông Tin Khách Sạn</h3>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setPage?.('contact')}
+                    style={{
+                      border: '1px solid #2ec1ac',
+                      background: 'rgba(46, 193, 172, 0.08)',
+                      color: '#0f766e',
+                      borderRadius: 6,
+                      padding: '4px 10px',
+                      fontSize: 12,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Sửa liên hệ
+                  </button>
+                )}
+              </div>
               <p className="vh-contact-link" style={{ marginBottom: 10 }}>
-                <MapPin size={16} color="#2ec1ac" /> Đường Võ Nguyên Giáp, Biển Mỹ Khê, Quận Sơn Trà, TP. Đà Nẵng
+                <MapPin size={16} color="#2ec1ac" /> {contactInfo?.address || 'Đường Võ Nguyên Giáp, Biển Mỹ Khê, Quận Sơn Trà, TP. Đà Nẵng'}
               </p>
               <p className="vh-contact-link" style={{ marginBottom: 10 }}>
-                <Clock size={16} color="#2ec1ac" /> Nhận phòng: 14:00 · Trả phòng: 12:00
+                <Clock size={16} color="#2ec1ac" /> Nhận phòng: {contactInfo?.checkinTime || '14:00'} · Trả phòng: {contactInfo?.checkoutTime || '12:00'}
               </p>
-              <a className="vh-contact-link" href="mailto:hotro@mayannhien.vn">
-                <Mail size={16} color="#2ec1ac" /> hotro@mayannhien.vn
-              </a>
+              {(contactInfo?.emails?.length ? contactInfo.emails : [{ id: 'e1', email: 'hotro@mayannhien.vn' }]).map((em) => (
+                <a key={em.id || em.email} className="vh-contact-link" href={`mailto:${em.email}`}>
+                  <Mail size={16} color="#2ec1ac" /> {em.email}
+                </a>
+              ))}
             </div>
 
             <div className="vh-contact-stack">
               <div className="vh-info-card">
                 <h3>Gọi Cho Chúng Tôi</h3>
-                <a className="vh-contact-link" href="tel:19001833">
-                  <Phone size={16} color="#2ec1ac" /> +84 1900 1833 (Lễ tân 24/7)
-                </a>
-                <a className="vh-contact-link" href="tel:0888131067">
-                  <Phone size={16} color="#2ec1ac" /> +84 888 131 067 (Đặt phòng đoàn)
-                </a>
+                {(contactInfo?.phones?.length ? contactInfo.phones : [
+                  { id: 'p1', label: 'Lễ tân 24/7', number: '+84 1900 1833' },
+                  { id: 'p2', label: 'Đặt phòng đoàn', number: '+84 888 131 067' },
+                ]).map((p) => (
+                  <a key={p.id || p.number} className="vh-contact-link" href={`tel:${String(p.number).replace(/\s+/g, '')}`}>
+                    <Phone size={16} color="#2ec1ac" /> {p.number}{p.label ? ` (${p.label})` : ''}
+                  </a>
+                ))}
               </div>
 
               <div className="vh-info-card">
                 <h3>Theo Dõi Chúng Tôi</h3>
                 <div>
-                  <a className="vh-social-badge" href="#/contact" onClick={(e) => { e.preventDefault(); setPage?.('contact') }}>
-                    <Share2 size={15} /> Facebook
-                  </a>
-                  <a className="vh-social-badge" href="#/contact" onClick={(e) => { e.preventDefault(); setPage?.('contact') }}>
-                    <Globe size={15} /> Instagram
-                  </a>
+                  {(contactInfo?.socials?.length ? contactInfo.socials : [
+                    { id: 's1', label: 'Facebook', url: '' },
+                    { id: 's2', label: 'Instagram', url: '' },
+                  ]).map((s) => (
+                    <a
+                      key={s.id || s.label}
+                      className="vh-social-badge"
+                      href={s.url && s.url.startsWith('http') ? s.url : '#/contact'}
+                      target={s.url && s.url.startsWith('http') ? '_blank' : undefined}
+                      rel={s.url && s.url.startsWith('http') ? 'noopener noreferrer' : undefined}
+                      onClick={(e) => { if (!s.url || !s.url.startsWith('http')) { e.preventDefault(); setPage?.('contact') } }}
+                    >
+                      {/facebook/i.test(s.label) ? <Share2 size={15} /> : <Globe size={15} />} {s.label}
+                    </a>
+                  ))}
                   <a className="vh-social-badge" href="#/contact" onClick={(e) => { e.preventDefault(); setPage?.('contact') }}>
                     <Mail size={15} /> Gửi Tin Nhắn
                   </a>

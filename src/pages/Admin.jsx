@@ -18,17 +18,15 @@ import {
   FileText,
   Loader2,
   LogOut,
+  Mail,
   Moon,
-  Plus,
   QrCode,
   ReceiptText,
   RefreshCw,
   Shield,
-  ShieldCheck,
   Star,
   Sun,
   TicketPercent,
-  Trash2,
   Users,
   X,
 } from 'lucide-react'
@@ -44,6 +42,7 @@ const ADMIN_SECTIONS = [
   { id: 'rooms', label: 'Phòng', Icon: BedDouble },
   { id: 'promotions', label: 'Khuyến mãi', Icon: TicketPercent },
   { id: 'users', label: 'Người dùng', Icon: Users },
+  { id: 'smtp', label: 'Cài đặt Email (SMTP)', Icon: Mail },
   { id: 'audit-logs', label: 'Nhật ký (Audit)', Icon: FileText },
 ]
 
@@ -372,12 +371,202 @@ export default function AdminApp({ onExit }) {
           {section === 'rooms' && <RoomCrudSection call={call} />}
           {section === 'promotions' && <PromoCrudSection call={call} />}
           {section === 'users' && <UsersSection call={call} />}
+          {section === 'smtp' && <SmtpSettingsSection call={call} />}
         </main>
       </div>
     </div>
   )
 }
 
+
+function SmtpSettingsSection({ call }) {
+  const [form, setForm] = useState({
+    enabled: false,
+    host: 'smtp.gmail.com',
+    port: 465,
+    secure: true,
+    user: '',
+    pass: '',
+    hasPassword: false,
+    fromName: 'Mây An Nhiên Hotel',
+    fromEmail: '',
+    adminEmail: '',
+  })
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [testing, setTesting] = useState(false)
+  const [testTo, setTestTo] = useState('')
+  const [notice, setNotice] = useState('')
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    call('/api/admin/smtp-settings').then((res) => {
+      if (!active) return
+      if (res.ok && res.data?.data) {
+        const d = res.data.data
+        setForm({
+          enabled: Boolean(d.enabled),
+          host: d.host || 'smtp.gmail.com',
+          port: Number(d.port) || 465,
+          secure: Boolean(d.secure),
+          user: d.user || '',
+          pass: '',
+          hasPassword: Boolean(d.hasPassword),
+          fromName: d.fromName || 'Mây An Nhiên Hotel',
+          fromEmail: d.fromEmail || '',
+          adminEmail: d.adminEmail || '',
+        })
+        setTestTo(d.adminEmail || d.user || '')
+      }
+      setLoading(false)
+    })
+    return () => { active = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const applyGmailPreset = () => {
+    setForm((prev) => ({ ...prev, host: 'smtp.gmail.com', port: 465, secure: true }))
+    setNotice('Đã áp dụng cấu hình Gmail SMTP (smtp.gmail.com · Port 465 · SSL). Hãy nhập Gmail và App Password 16 ký tự.')
+    setError('')
+  }
+
+  const handleSave = async (e) => {
+    e.preventDefault()
+    setSaving(true)
+    setError('')
+    setNotice('')
+    const res = await call('/api/admin/smtp-settings', {
+      method: 'PATCH',
+      body: {
+        enabled: form.enabled,
+        host: form.host,
+        port: Number(form.port) || 465,
+        secure: form.secure,
+        user: form.user,
+        pass: form.pass,
+        fromName: form.fromName,
+        fromEmail: form.fromEmail,
+        adminEmail: form.adminEmail,
+      },
+    })
+    setSaving(false)
+    if (!res.ok) {
+      setError(res.data?.error || 'Không thể lưu cấu hình SMTP.')
+      return
+    }
+    const saved = res.data?.data
+    setForm((prev) => ({ ...prev, pass: '', hasPassword: Boolean(saved?.hasPassword) }))
+    setNotice('Đã lưu cấu hình SMTP thành công!')
+  }
+
+  const handleTest = async () => {
+    setTesting(true)
+    setError('')
+    setNotice('')
+    const res = await call('/api/admin/smtp-settings/test', {
+      method: 'POST',
+      body: { to: testTo.trim() },
+    })
+    setTesting(false)
+    if (!res.ok) {
+      setError(res.data?.error || 'Gửi email kiểm thử thất bại.')
+      return
+    }
+    setNotice(`Đã gửi email kiểm thử thành công tới ${res.data?.data?.to || testTo}! Hãy kiểm tra hộp thư (kể cả mục Spam).`)
+  }
+
+  if (loading) return <div className="admin-section"><p>Đang tải cấu hình SMTP…</p></div>
+
+  return (
+    <div className="admin-section">
+      <div className="admin-toolbar" style={{ flexWrap: 'wrap', gap: 10 }}>
+        <div>
+          <h2 style={{ margin: 0, fontSize: 18 }}>Cài đặt Máy chủ Gửi Email (SMTP)</h2>
+          <small style={{ opacity: 0.75 }}>
+            Tự động gửi email: Quên mật khẩu OTP · Xác nhận đặt phòng · Biên nhận thanh toán · Hủy phòng & hoàn tiền · Liên hệ mới.
+          </small>
+        </div>
+        <button type="button" onClick={applyGmailPreset}>Dùng mẫu Gmail SMTP</button>
+      </div>
+
+      {error && <ErrorBar message={error} onRetry={() => setError('')} />}
+      {notice && <div className="admin-notice" role="status">{notice}</div>}
+
+      <form className="admin-form" onSubmit={handleSave} style={{ maxWidth: 760, marginTop: 14 }}>
+        <label className="admin-check" style={{ gridColumn: '1 / -1' }}>
+          <input
+            type="checkbox"
+            checked={form.enabled}
+            onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
+          />
+          <b>Bật gửi email tự động qua SMTP</b>
+        </label>
+
+        <Field label="SMTP Host">
+          <input value={form.host} placeholder="smtp.gmail.com" onChange={(e) => setForm({ ...form, host: e.target.value })} />
+        </Field>
+        <Field label="SMTP Port">
+          <input value={form.port} inputMode="numeric" placeholder="465 hoặc 587" onChange={(e) => setForm({ ...form, port: e.target.value })} />
+        </Field>
+        <Field label="Tài khoản SMTP (Email đăng nhập)">
+          <input value={form.user} placeholder="your-hotel@gmail.com" onChange={(e) => setForm({ ...form, user: e.target.value })} />
+        </Field>
+        <Field label={form.hasPassword ? 'Mật khẩu ứng dụng (đã lưu — bỏ trống nếu giữ nguyên)' : 'Mật khẩu ứng dụng (App Password)'}>
+          <input
+            type="password"
+            value={form.pass}
+            placeholder={form.hasPassword ? '••••••••••••••••' : 'Nhập App Password 16 ký tự'}
+            onChange={(e) => setForm({ ...form, pass: e.target.value })}
+          />
+        </Field>
+        <Field label="Tên người gửi hiển thị">
+          <input value={form.fromName} placeholder="Mây An Nhiên Hotel" onChange={(e) => setForm({ ...form, fromName: e.target.value })} />
+        </Field>
+        <Field label="Email gửi đi (From)">
+          <input value={form.fromEmail} placeholder="hotro@mayannhien.vn" onChange={(e) => setForm({ ...form, fromEmail: e.target.value })} />
+        </Field>
+        <Field label="Email Admin nhận thông báo liên hệ mới" wide>
+          <input value={form.adminEmail} placeholder="admin@mayannhien.vn" onChange={(e) => setForm({ ...form, adminEmail: e.target.value })} />
+        </Field>
+
+        <label className="admin-check" style={{ gridColumn: '1 / -1' }}>
+          <input
+            type="checkbox"
+            checked={form.secure}
+            onChange={(e) => setForm({ ...form, secure: e.target.checked })}
+          />
+          Dùng kết nối bảo mật SSL/TLS (bật với port 465, tắt với port 587 STARTTLS)
+        </label>
+
+        <div className="admin-form-actions" style={{ gridColumn: '1 / -1' }}>
+          <button type="submit" className="primary" disabled={saving}>
+            {saving ? 'Đang lưu…' : 'Lưu cấu hình SMTP'}
+          </button>
+        </div>
+      </form>
+
+      <div style={{ marginTop: 24, paddingTop: 18, borderTop: '1px solid var(--admin-border, #e2e8f0)', maxWidth: 760 }}>
+        <h3 style={{ margin: '0 0 8px', fontSize: 15.5 }}>Kiểm thử gửi Email</h3>
+        <p style={{ margin: '0 0 12px', fontSize: 13, opacity: 0.8 }}>
+          Lưu cấu hình ở trên trước, sau đó nhập địa chỉ email nhận thử để kiểm tra kết nối SMTP thực tế.
+        </p>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <input
+            type="email"
+            value={testTo}
+            onChange={(e) => setTestTo(e.target.value)}
+            placeholder="email-nhan-thu@gmail.com"
+            style={{ flex: 1, minWidth: 240, height: 38, borderRadius: 8, border: '1px solid #cbd5e1', padding: '0 12px' }}
+          />
+          <button type="button" className="primary" disabled={testing} onClick={handleTest}>
+            {testing ? 'Đang gửi thử…' : 'Gửi Email Kiểm Thử'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 /* ------------------------------------------------ QR Scanner Modal (Admin) */
 function AdminQrScannerModal({ onClose, onSuccess }) {
@@ -388,6 +577,8 @@ function AdminQrScannerModal({ onClose, onSuccess }) {
   const [cameraActive, setCameraActive] = useState(false)
   const qrRef = useRef(null)
   const fileRef = useRef(null)
+  const lastScannedRef = useRef({ text: '', time: 0 })
+  const verifyingRef = useRef(false)
 
   const stopCam = async () => {
     if (qrRef.current) {
@@ -412,6 +603,11 @@ function AdminQrScannerModal({ onClose, onSuccess }) {
       qrRef.current = qr
       const qrCfg = { fps: 10, qrbox: { width: 220, height: 220 } }
       const onDecoded = (decodedText) => {
+        const now = Date.now()
+        if (lastScannedRef.current.text === decodedText && now - lastScannedRef.current.time < 2500) {
+          return
+        }
+        lastScannedRef.current = { text: decodedText, time: now }
         verifyTicket({ qrData: decodedText })
       }
       const rearCam = devices.find((d) => /back|rear|environment|sau/i.test(d.label || ''))
@@ -442,16 +638,22 @@ function AdminQrScannerModal({ onClose, onSuccess }) {
   }, [])
 
   const verifyTicket = async (payload) => {
+    if (verifyingRef.current) return
+    verifyingRef.current = true
     setLoading(true)
     setScanResult(null)
-    const res = await apiFetch('/api/staff/checkin/verify', { method: 'POST', body: payload })
-    setLoading(false)
-    if (res.ok) {
-      setScanResult({ ok: true, message: res.data?.message || 'Check-in thành công!', booking: res.data?.booking })
-      setManualCode('')
-      onSuccess?.(res.data?.booking)
-    } else {
-      setScanResult({ ok: false, error: res.data?.error || 'Xác thực vé thất bại.' })
+    try {
+      const res = await apiFetch('/api/staff/checkin/verify', { method: 'POST', body: payload })
+      if (res.ok) {
+        setScanResult({ ok: true, message: res.data?.message || 'Check-in thành công!', booking: res.data?.booking })
+        setManualCode('')
+        onSuccess?.(res.data?.booking)
+      } else {
+        setScanResult({ ok: false, error: res.data?.error || 'Xác thực vé thất bại.' })
+      }
+    } finally {
+      verifyingRef.current = false
+      setLoading(false)
     }
   }
 
@@ -471,7 +673,7 @@ function AdminQrScannerModal({ onClose, onSuccess }) {
   }
 
   return (
-    <Modal title="Quét Mã QR Check-in Nhận Phòng (HMAC-SHA256)" onClose={onClose}>
+    <Modal title="Quét Mã QR Check-in Nhận Phòng" onClose={onClose}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button type="button" onClick={cameraActive ? stopCam : startCam}>
@@ -1321,19 +1523,40 @@ function BookingsSection({ call, preset }) {
   const { subscribe } = useRealtime()
 
   useEffect(() => {
+    const normalizeWsBooking = (booking) => ({
+      ...booking,
+      paymentStatus: booking.paymentStatus || booking.payment_status || 'pending',
+      traveler: booking.traveler || {
+        name: booking.customerName || booking.traveler_name || 'Khách hàng',
+        phone: booking.customerPhone || booking.traveler_phone || '',
+        email: booking.customerEmail || booking.traveler_email || booking.ownerEmail || '',
+      },
+    })
+
     const unsubCreated = subscribe('booking:created', ({ booking }) => {
       if (!booking) return
+      const normalized = normalizeWsBooking(booking)
       setRows((prev) => {
-        if (prev.some((b) => b.id === booking.id || b.code === booking.code)) return prev
-        return [booking, ...prev]
+        if (prev.some((b) => b.id === normalized.id || b.code === normalized.code)) return prev
+        return [normalized, ...prev]
       })
       setTotal((t) => t + 1)
-      setNotice(`Đơn mới vừa tạo: ${booking.code} (${booking.customerName || 'Khách'} · ${money(booking.total)})`)
+      setNotice(`Đơn mới vừa tạo: ${normalized.code} (${normalized.traveler?.name || 'Khách'} · ${money(normalized.total)})`)
     })
 
     const unsubUpdated = subscribe('booking:updated', ({ booking }) => {
       if (!booking) return
-      setRows((prev) => prev.map((b) => (b.id === booking.id || b.code === booking.code ? { ...b, ...booking } : b)))
+      const nextPaymentStatus = booking.paymentStatus || booking.payment_status
+      setRows((prev) => prev.map((b) => (
+        b.id === booking.id || b.code === booking.code
+          ? {
+              ...b,
+              ...booking,
+              paymentStatus: nextPaymentStatus || b.paymentStatus,
+              traveler: booking.traveler || b.traveler,
+            }
+          : b
+      )))
       setNotice(`Đơn ${booking.code} vừa được cập nhật: ${booking.status}`)
     })
 
@@ -1506,9 +1729,9 @@ function BookingsSection({ call, preset }) {
                           )}
                         </td>
                         <td>
-                          <b>{b.traveler.name}</b>
-                          <small>{b.traveler.phone} · {b.passengers} khách</small>
-                          <small>{b.traveler.email || b.ownerEmail}</small>
+                          <b>{b.traveler?.name || b.customerName || '—'}</b>
+                          <small>{b.traveler?.phone || b.customerPhone || '—'} · {b.passengers} khách</small>
+                          <small>{b.traveler?.email || b.ownerEmail || ''}</small>
                         </td>
                         <td className="num">
                           <b>{money(b.total)}</b>
@@ -1552,20 +1775,21 @@ function BookingsSection({ call, preset }) {
                             </div>
                           ) : (
                             <>
-                              <span className={`admin-tag ${b.paymentStatus === 'paid' ? 'ok' : b.paymentStatus === 'refund_pending' ? 'warn' : b.paymentStatus === 'refunded' ? 'danger' : ''}`}>
-                                {PAYMENT_LABELS[b.paymentStatus] || b.paymentStatus}
+                              <span className={`admin-tag ${(b.paymentStatus || b.payment_status) === 'paid' ? 'ok' : (b.paymentStatus || b.payment_status) === 'refund_pending' ? 'warn' : (b.paymentStatus || b.payment_status) === 'refunded' ? 'danger' : ''}`}>
+                                {PAYMENT_LABELS[b.paymentStatus || b.payment_status] || b.paymentStatus || b.payment_status}
                               </span>
                               <small>{b.paymentMethod || 'Chuyển khoản / Ví'}</small>
                               <button
                                 type="button"
                                 onClick={() => {
+                                  const curPay = b.paymentStatus || b.payment_status
                                   setPaymentEdit(b.id)
-                                  setNewPaymentStatus(b.paymentStatus === 'refund_pending' ? 'refunded' : 'refunded')
+                                  setNewPaymentStatus(curPay === 'refund_pending' ? 'refunded' : 'refunded')
                                   setPaymentReason('Hoàn tiền theo yêu cầu hủy đơn hợp lệ')
                                 }}
                                 style={{ marginTop: '4px', fontSize: '11px', padding: '2px 8px' }}
                               >
-                                {b.paymentStatus === 'refund_pending' ? 'Duyệt hoàn tiền' : 'Cập nhật TT'}
+                                {(b.paymentStatus || b.payment_status) === 'refund_pending' ? 'Duyệt hoàn tiền' : 'Cập nhật TT'}
                               </button>
                             </>
                           )}
@@ -1625,10 +1849,11 @@ function CatalogCrudSection({ kind = 'hotels', call }) {
   const [form, setForm] = useState(null)
   const [editing, setEditing] = useState(null)
   const [saving, setSaving] = useState(false)
+  const [uploadingImg, setUploadingImg] = useState(false)
   const [formError, setFormError] = useState('')
 
   const emptyForm = () => ({
-    name: '', location: '', city: '', lat: '', lng: '', rating: '9.0', stars: '5',
+    name: '', location: '', city: '', rating: '9.0', stars: '5',
     price: '', hasPromo: false, image: '', description: '', perks: '', isActive: true,
   })
 
@@ -1647,11 +1872,39 @@ function CatalogCrudSection({ kind = 'hotels', call }) {
     setFormError('')
     setForm({
       name: row.name, location: row.location, city: row.city || row.location || '',
-      lat: row.lat == null ? '' : String(row.lat), lng: row.lng == null ? '' : String(row.lng),
       rating: String(row.rating), stars: String(row.stars),
       price: String(row.price), hasPromo: row.hasPromo, image: row.image || '',
       description: row.description || '', perks: (row.perks || []).join(', '), isActive: row.isActive,
     })
+  }
+
+  const handleUploadHotelImage = async (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setUploadingImg(true)
+    setFormError('')
+    try {
+      const fd = new FormData()
+      fd.append('image', file)
+      const res = await fetch('/api/admin/rooms/upload-image', {
+        method: 'POST',
+        headers: { 'X-Requested-With': 'fetch' },
+        credentials: 'same-origin',
+        body: fd,
+      })
+      const json = await res.json().catch(() => null)
+      if (!res.ok || !json?.data?.url) {
+        setFormError(json?.error || 'Không tải được ảnh khách sạn.')
+        return
+      }
+      setForm((prev) => ({ ...prev, image: json.data.url }))
+      setNotice('Đã tải ảnh khách sạn lên máy chủ.')
+    } catch {
+      setFormError('Lỗi kết nối khi tải ảnh.')
+    } finally {
+      setUploadingImg(false)
+      e.target.value = ''
+    }
   }
 
   const save = async () => {
@@ -1661,8 +1914,6 @@ function CatalogCrudSection({ kind = 'hotels', call }) {
     const numericPrice = Number(String(form.price).replace(/[^\d]/g, ''))
     const body = {
       name: form.name, location: form.location, city: form.city || form.location,
-      lat: form.lat === '' ? null : Number(form.lat),
-      lng: form.lng === '' ? null : Number(form.lng),
       rating: Number(form.rating),
       stars: Number(form.stars), price: numericPrice, hasPromo: form.hasPromo,
       image: form.image, description: form.description,
@@ -1687,10 +1938,10 @@ function CatalogCrudSection({ kind = 'hotels', call }) {
   }
 
   const softDelete = async (row) => {
-    if (!window.confirm(`Xác nhận ẩn/ngừng kinh doanh "${row.name}"? Hệ thống sẽ bảo toàn lịch sử đơn đặt và phòng liên kết.`)) return
+    if (!window.confirm(`Xác nhận xóa (ngừng kinh doanh) khách sạn "${row.name}"? Hệ thống sẽ bảo toàn lịch sử đơn đặt và phòng liên kết.`)) return
     const res = await call(`/api/admin/${kind}/${row.id}`, { method: 'DELETE' })
     if (!res.ok) { setError(res.data?.error || 'Không thực hiện được thao tác.'); return }
-    setNotice(res.data?.data?.message || `Đã chuyển ${row.name} sang trạng thái Ẩn (Ngừng bán).`)
+    setNotice(res.data?.data?.message || `Đã xóa khách sạn ${row.name}.`)
     load()
   }
 
@@ -1731,7 +1982,7 @@ function CatalogCrudSection({ kind = 'hotels', call }) {
             <thead>
               <tr>
                 <th>Khách sạn</th>
-                <th>Địa điểm / Tọa độ</th>
+                <th>Địa chỉ</th>
                 <th>Hạng sao & Đánh giá</th>
                 <th>Giá / đêm</th>
                 <th>Tiện ích</th>
@@ -1748,7 +1999,6 @@ function CatalogCrudSection({ kind = 'hotels', call }) {
                   </td>
                   <td>
                     <b>{row.location}</b>
-                    {row.lat && row.lng && <small>GPS: {row.lat}, {row.lng}</small>}
                   </td>
                   <td>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
@@ -1772,7 +2022,7 @@ function CatalogCrudSection({ kind = 'hotels', call }) {
                     <button type="button" onClick={() => openEdit(row)}>Sửa</button>
                     {row.isActive && (
                       <button type="button" className="danger" onClick={() => softDelete(row)}>
-                        Ẩn
+                        Xóa
                       </button>
                     )}
                   </td>
@@ -1790,14 +2040,26 @@ function CatalogCrudSection({ kind = 'hotels', call }) {
         >
           <div className="admin-form">
             <Field label="Tên khách sạn"><input value={form.name} maxLength={120} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
-            <Field label="Địa chỉ / Thành phố"><input value={form.location} maxLength={120} onChange={(e) => setForm({ ...form, location: e.target.value, city: e.target.value })} /></Field>
+            <Field label="Địa chỉ"><input value={form.location} maxLength={120} onChange={(e) => setForm({ ...form, location: e.target.value, city: e.target.value })} /></Field>
             <Field label="Điểm đánh giá (0–10)"><input value={form.rating} inputMode="decimal" onChange={(e) => setForm({ ...form, rating: e.target.value })} /></Field>
             <Field label="Hạng sao (1–5)"><input value={form.stars} inputMode="numeric" onChange={(e) => setForm({ ...form, stars: e.target.value })} /></Field>
             <Field label="Giá chuẩn / đêm (₫)"><input value={form.price} inputMode="numeric" onChange={(e) => setForm({ ...form, price: e.target.value })} /></Field>
             <Field label="Tiện ích (tags, cách nhau dấu phẩy)"><input value={form.perks} maxLength={250} onChange={(e) => setForm({ ...form, perks: e.target.value })} /></Field>
-            <Field label="Vĩ độ GPS (Lat - tùy chọn)"><input value={form.lat} placeholder="16.0544" onChange={(e) => setForm({ ...form, lat: e.target.value })} /></Field>
-            <Field label="Kinh độ GPS (Lng - tùy chọn)"><input value={form.lng} placeholder="108.2022" onChange={(e) => setForm({ ...form, lng: e.target.value })} /></Field>
-            <Field label="Ảnh đại diện (URL)" wide><input value={form.image} maxLength={800} onChange={(e) => setForm({ ...form, image: e.target.value })} /></Field>
+            <Field label="Ảnh đại diện (URL hoặc tải từ máy)" wide>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <input
+                  style={{ flex: 1, minWidth: 200 }}
+                  value={form.image}
+                  maxLength={800}
+                  placeholder="https://... hoặc tải ảnh từ máy"
+                  onChange={(e) => setForm({ ...form, image: e.target.value })}
+                />
+                <label className="vh-btn-outline" style={{ padding: '7px 12px', fontSize: 13, cursor: 'pointer' }}>
+                  {uploadingImg ? 'Đang tải…' : 'Tải ảnh từ máy'}
+                  <input type="file" accept="image/*" style={{ display: 'none' }} disabled={uploadingImg} onChange={handleUploadHotelImage} />
+                </label>
+              </div>
+            </Field>
             <Field label="Mô tả chi tiết" wide><textarea value={form.description} maxLength={600} rows={3} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
             <label className="admin-check">
               <input type="checkbox" checked={form.hasPromo} onChange={(e) => setForm({ ...form, hasPromo: e.target.checked })} />

@@ -2,6 +2,7 @@ import { WebSocketServer, WebSocket } from 'ws'
 import { EventEmitter } from 'node:events'
 import os from 'node:os'
 import { db, findSessionUser, createNotification } from './db.js'
+import { SESSION_COOKIE, requireAdmin } from './auth.js'
 
 class RealtimeEventBus extends EventEmitter {
   constructor() {
@@ -76,7 +77,6 @@ export function pushNotification(userId, { title, message, type = 'system', link
     const notification = createNotification({ userId, title, message, type, link })
     if (notification) {
       realtimeBus.publish('notification:new', { notification }, `user:${userId}`)
-      realtimeBus.publish('notification:new', { notification }, 'all')
     }
     return notification
   } catch (err) {
@@ -94,7 +94,11 @@ function parseCookies(cookieHeader = '') {
     if (idx < 0) continue
     const key = pair.slice(0, idx).trim()
     const val = pair.slice(idx + 1).trim()
-    cookies[key] = decodeURIComponent(val)
+    try {
+      cookies[key] = decodeURIComponent(val)
+    } catch {
+      cookies[key] = val
+    }
   }
   return cookies
 }
@@ -173,18 +177,33 @@ export function initRealtimeServer(httpServer, expressApp) {
     }
   })
 
+  function canAccessChannel(role, userId, channel) {
+    const ch = String(channel || '')
+    if (ch === 'all' || ch === 'catalog' || ch === 'inventory') return true
+    if (ch === 'bookings') return role === 'admin' || role === 'staff'
+    if (ch === 'admin' || ch === 'telemetry') return role === 'admin'
+    if (ch.startsWith('user:')) return Boolean(userId) && ch === `user:${userId}`
+    return false
+  }
+
   wss.on('connection', (ws, req) => {
     ws.isAlive = true
-    ws.channels = new Set(['all', 'bookings', 'catalog'])
+    ws.channels = new Set(['all', 'catalog'])
+    ws.userId = null
+    ws.role = null
 
     const cookies = parseCookies(req.headers.cookie)
-    const sessionToken = cookies.session
+    const sessionToken = cookies[SESSION_COOKIE]
     if (sessionToken) {
       try {
         const user = findSessionUser(sessionToken)
-        if (user) {
+        if (user && Number(user.is_active) === 1) {
           ws.userId = user.id
+          ws.role = user.role
           ws.channels.add(`user:${user.id}`)
+          if (user.role === 'admin' || user.role === 'staff') {
+            ws.channels.add('bookings')
+          }
           if (user.role === 'admin') {
             ws.channels.add('telemetry')
             ws.channels.add('admin')
@@ -214,7 +233,10 @@ export function initRealtimeServer(httpServer, expressApp) {
         if (action === 'subscribe') {
           const channels = Array.isArray(msg.channels) ? msg.channels : [msg.channel].filter(Boolean)
           for (const ch of channels) {
-            ws.channels.add(String(ch))
+            const name = String(ch)
+            if (canAccessChannel(ws.role, ws.userId, name)) {
+              ws.channels.add(name)
+            }
           }
           ws.send(JSON.stringify({
             event: 'subscribed',
@@ -238,6 +260,14 @@ export function initRealtimeServer(httpServer, expressApp) {
         }
 
         if (action === 'get_telemetry') {
+          if (ws.role !== 'admin') {
+            ws.send(JSON.stringify({
+              event: 'error',
+              timestamp: Date.now(),
+              data: { error: 'Không có quyền truy cập telemetry.' },
+            }))
+            return
+          }
           const data = getLiveTelemetry(wss.clients.size)
           ws.send(JSON.stringify({
             event: 'telemetry:metrics',
@@ -285,7 +315,12 @@ export function initRealtimeServer(httpServer, expressApp) {
       }
     })
 
-    if (!hasTelemetrySubscribers && sseClients.size === 0) return
+    let hasSseTelemetry = false
+    sseClients.forEach((client) => {
+      if (client.channels.has('telemetry')) hasSseTelemetry = true
+    })
+
+    if (!hasTelemetrySubscribers && !hasSseTelemetry) return
 
     const telemetry = getLiveTelemetry(wss.clients.size)
     const payload = {
@@ -301,8 +336,10 @@ export function initRealtimeServer(httpServer, expressApp) {
       }
     })
 
-    sseClients.forEach((res) => {
-      res.write(`event: telemetry:metrics\ndata: ${raw}\n\n`)
+    sseClients.forEach((client) => {
+      if (client.channels.has('telemetry')) {
+        client.res.write(`event: telemetry:metrics\ndata: ${raw}\n\n`)
+      }
     })
   }, 4000)
 
@@ -317,8 +354,10 @@ export function initRealtimeServer(httpServer, expressApp) {
       }
     })
 
-    sseClients.forEach((res) => {
-      res.write(`event: ${payload.event}\ndata: ${raw}\n\n`)
+    sseClients.forEach((client) => {
+      if (channel === 'all' || client.channels.has(channel)) {
+        client.res.write(`event: ${payload.event}\ndata: ${raw}\n\n`)
+      }
     })
   })
 
@@ -330,25 +369,45 @@ export function initRealtimeServer(httpServer, expressApp) {
       res.setHeader('X-Accel-Buffering', 'no')
       res.flushHeaders?.()
 
+      const channels = new Set(['all', 'catalog'])
+      const cookies = parseCookies(req.headers.cookie)
+      const sessionToken = cookies[SESSION_COOKIE]
+      if (sessionToken) {
+        try {
+          const user = findSessionUser(sessionToken)
+          if (user && Number(user.is_active) === 1) {
+            channels.add(`user:${user.id}`)
+            if (user.role === 'admin' || user.role === 'staff') {
+              channels.add('bookings')
+            }
+            if (user.role === 'admin') {
+              channels.add('admin')
+              channels.add('telemetry')
+            }
+          }
+        } catch {}
+      }
+
+      const client = { res, channels }
       const ssePing = setInterval(() => {
         res.write(': keepalive\n\n')
       }, 15000)
 
-      sseClients.add(res)
+      sseClients.add(client)
 
       res.write(`event: connection:ready\ndata: ${JSON.stringify({
         event: 'connection:ready',
         timestamp: Date.now(),
-        data: { status: 'connected', transport: 'sse' },
+        data: { status: 'connected', transport: 'sse', channels: Array.from(channels) },
       })}\n\n`)
 
       req.on('close', () => {
         clearInterval(ssePing)
-        sseClients.delete(res)
+        sseClients.delete(client)
       })
     })
 
-    expressApp.get('/api/realtime/telemetry', (_req, res) => {
+    expressApp.get('/api/realtime/telemetry', requireAdmin, (_req, res) => {
       res.json({
         ok: true,
         data: getLiveTelemetry(wss.clients.size),

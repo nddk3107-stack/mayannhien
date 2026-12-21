@@ -10,11 +10,11 @@ import {
   db, createUser, findUserByEmail, findUserById, hashPassword, verifyPassword, createSession, deleteSession,
   publicUser, listHotels, listPromotions, listRooms, SESSION_TTL_MS,
   listHotelReviews, getHotelReviewStats, createHotelReview,
+  getContactInfo, createContactMessage,
   createPasswordReset, verifyPasswordReset, consumePasswordReset,
   listUserNotifications, countUnreadNotifications, markNotificationAsRead, markAllNotificationsAsRead, writeAuditLog,
-  getUserWallet, payWithWallet, depositUserWallet,
-  listSavedPassengers, countSavedPassengers, getSavedPassenger, createSavedPassenger, updateSavedPassenger, deleteSavedPassenger,
-  calculateMemberTier, getTierProgress, addLoyaltyForBooking, revokeAllUserSessions, seedStaffUser,
+  listSavedPassengers, createSavedPassenger, updateSavedPassenger, deleteSavedPassenger,
+  revokeAllUserSessions, seedStaffUser,
 } from './db.js'
 import {
   EMAIL_RE, clearSessionCookie, requireAuth, setSessionCookie,
@@ -26,7 +26,13 @@ import { paymentRouter } from './routes-payment.js'
 import { staffRouter } from './routes-staff.js'
 import { aiRouter } from './routes-ai.js'
 import { ALLOW_LEGACY_IMPORT, IS_PRODUCTION, GOOGLE_CLIENT_ID } from './config.js'
-import { broadcastBookingCreated, broadcastBookingCancelled, pushNotification, realtimeBus, broadcastPaymentReceived } from './realtime.js'
+import { broadcastBookingCreated, broadcastBookingCancelled, pushNotification, realtimeBus } from './realtime.js'
+import {
+  sendPasswordResetEmail,
+  sendBookingCreatedEmail,
+  sendBookingCancelledEmail,
+  sendContactMessageEmail,
+} from './mailer.js'
 
 export const publicRouter = Router()
 
@@ -39,7 +45,12 @@ const avatarStorage = multer.diskStorage({
   },
   filename: (req, file, cb) => {
     const userId = req.session?.user?.id || 'anon'
-    const ext = path.extname(file.originalname).toLowerCase() || '.jpg'
+    const mimeExt = {
+      'image/jpeg': '.jpg',
+      'image/png': '.png',
+      'image/webp': '.webp',
+    }
+    const ext = mimeExt[file.mimetype] || '.jpg'
     cb(null, `avatar_${userId}_${Date.now()}${ext}`)
   },
 })
@@ -69,30 +80,78 @@ const bad = (res, error, status = 400) => res.status(status).json({ error })
 
 const formatVND = (value) => `${new Intl.NumberFormat('vi-VN').format(Math.round(value))}đ`
 
-/* ------------------------------------------------------------------ P1-02 tồn phòng */
-// Trạng thái booking VẪN GIỮ PHÒNG (không tự giải phóng vì hệ thống CHƯA có
-// quy tắc hết hạn nào được triển khai). Chỉ 'Đã hủy' là không giữ phòng.
+/* ------------------------------------------------------------------ P1-02 tồn phòng & hết hạn giữ chỗ */
 const ROOM_HELD_SQL = "status <> 'Đã hủy'"
+const PENDING_PAYMENT_TTL_MS = 15 * 60 * 1000 // 15 phút giữ chỗ chờ thanh toán SePay
 
-// Số phòng tồn kho: mỗi dòng trong bảng `rooms` là MỘT phòng vật lý (mã phòng
-// duy nhất). Một booking giữ ĐÚNG 1 phòng vật lý (room_id) trong khoảng
-// [depart_date, return_date). Tồn phòng = không có booking KHÁC nào đang giữ
-// cùng phòng mà khoảng ngày chồng lấn:
-//
-//   checkIn < existingCheckOut  &&  checkOut > existingCheckIn
-//
-// Hai booking chu trình liền (checkOut cũ == checkIn mới) KHÔNG chồng lấn và
-// được phép (theo chính sách khách sạn phổ biến: trả phòng sáng, nhận phòng
-// buổi chiều cùng ngày).
-//
-// Kiểm tra phòng `roomId` còn trống trong khoảng [checkIn, checkOut) bên trong
-// transaction ĐANG KHÓA GHI (BEGIN IMMEDIATE). Trả true nếu còn trống.
-const roomIsAvailable = (roomId, checkIn, checkOut) =>
-  !db.prepare(`SELECT 1 FROM bookings
-               WHERE room_id = ? AND ${ROOM_HELD_SQL}
-                 AND depart_date IS NOT NULL AND return_date IS NOT NULL
-                 AND depart_date < ? AND return_date > ?
-               LIMIT 1`).get(roomId, checkOut, checkIn)
+// Tự động hủy các đơn 'Chờ thanh toán' quá 15 phút để giải phóng tồn kho phòng & hoàn lượt voucher.
+export function expirePendingBookings() {
+  const cutoffIso = new Date(Date.now() - PENDING_PAYMENT_TTL_MS).toISOString()
+  let expiredRows = []
+  try {
+    expiredRows = db.prepare(`
+      SELECT id, code, user_id, promo_code, discount
+      FROM bookings
+      WHERE status = 'Chờ thanh toán'
+        AND payment_status = 'pending'
+        AND created_at <= ?
+    `).all(cutoffIso)
+  } catch {
+    return 0
+  }
+  if (!expiredRows.length) return 0
+
+  let count = 0
+  for (const row of expiredRows) {
+    try {
+      db.exec('BEGIN IMMEDIATE')
+      const res = db.prepare(`
+        UPDATE bookings
+        SET status = 'Đã hủy',
+            cancel_reason = 'Hết thời gian giữ chỗ & thanh toán (15 phút)',
+            updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+        WHERE id = ? AND status = 'Chờ thanh toán' AND payment_status = 'pending'
+      `).run(row.id)
+      if (Number(res.changes) > 0) {
+        if (row.promo_code && row.promo_code !== 'Không dùng' && Number(row.discount) > 0) {
+          db.prepare(`
+            UPDATE promotions
+            SET used_count = MAX(used_count - 1, 0),
+                updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+            WHERE code = ? COLLATE NOCASE
+          `).run(row.promo_code)
+        }
+        db.exec('COMMIT')
+        count += 1
+        try { broadcastBookingCancelled(row.code, row.user_id) } catch { /* ignore */ }
+      } else {
+        db.exec('ROLLBACK')
+      }
+    } catch {
+      try { db.exec('ROLLBACK') } catch { /* ignore */ }
+    }
+  }
+  return count
+}
+
+setInterval(() => {
+  try { expirePendingBookings() } catch { /* ignore */ }
+}, 60_000).unref?.()
+
+// Tính tồn kho thực tế theo cột `total_rooms` của từng hạng phòng trong khoảng [checkIn, checkOut).
+function getRoomInventory(roomId, checkIn, checkOut) {
+  const roomRow = db.prepare('SELECT total_rooms FROM rooms WHERE id = ?').get(roomId)
+  const totalRooms = Math.max(Number(roomRow?.total_rooms) || 5, 1)
+  const booked = db.prepare(`
+    SELECT COALESCE(SUM(COALESCE(rooms_count, 1)), 0) AS c
+    FROM bookings
+    WHERE room_id = ? AND ${ROOM_HELD_SQL}
+      AND depart_date IS NOT NULL AND return_date IS NOT NULL
+      AND depart_date < ? AND return_date > ?
+  `).get(roomId, checkOut, checkIn)?.c || 0
+  const remaining = Math.max(totalRooms - Number(booked), 0)
+  return { totalRooms, booked: Number(booked), remaining }
+}
 
 // Kiểm tra voucher TOÀN BỘ phía backend: tồn tại / đang hoạt động / còn hạn /
 // còn lượt sử dụng / đúng loại dịch vụ / đạt giá trị đơn tối thiểu.
@@ -136,6 +195,7 @@ publicRouter.post('/auth/login', loginIpLimit, async (req, res) => {
   if (password.length > 64) return bad(res, 'Mật khẩu tối đa 64 ký tự.')
 
   const key = clientKey(req, email)
+  if (loginBlocked(key)) return bad(res, 'Đăng nhập sai quá nhiều lần. Vui lòng thử lại sau ít phút.', 429)
 
   let user = findUserByEmail(email)
   if (!user && ['admin@mayannhien.vn', 'staff@mayannhien.vn', 'user@mayannhien.vn'].includes(email)) {
@@ -158,7 +218,15 @@ publicRouter.post('/auth/login', loginIpLimit, async (req, res) => {
   clearLoginFails(key)
   const { token, expiresAt } = createSession(user.id)
   setSessionCookie(res, token, SESSION_TTL_MS)
-  writeAuditLog({ adminId: user.id, adminEmail: user.email, action: 'user.login', targetType: 'user', targetId: String(user.id), detail: 'Đăng nhập thành công', ip: req.ip || '' });
+  writeAuditLog({
+    actorId: user.id,
+    actorEmail: user.email,
+    action: 'user.login',
+    entityType: 'user',
+    entityId: String(user.id),
+    detail: 'Đăng nhập thành công',
+    ip: req.ip || '',
+  })
   res.json({ ok: true, user: publicUser(user), expiresAt })
 })
 
@@ -202,6 +270,27 @@ publicRouter.get('/config/public', (_req, res) => {
     ok: true,
     googleClientId: GOOGLE_CLIENT_ID || '',
   })
+})
+
+// Thông tin liên hệ công khai của khách sạn
+publicRouter.get('/contact-info', (_req, res) => {
+  res.json({ ok: true, data: getContactInfo() })
+})
+
+// Gửi tin nhắn liên hệ từ khách hàng -> lưu SQLite để Admin xem & phản hồi
+publicRouter.post('/contact-messages', loginIpLimit, (req, res) => {
+  const name = txt(req.body?.name, 80, 2)
+  const email = txt(req.body?.email, 100, 5)?.toLowerCase()
+  const subject = txt(req.body?.subject ?? '', 120, 0) ?? ''
+  const message = txt(req.body?.message, 1000, 3)
+  if (!name) return bad(res, 'Vui lòng nhập họ và tên (tối thiểu 2 ký tự).')
+  if (!email || !EMAIL_RE.test(email)) return bad(res, 'Email không hợp lệ.')
+  if (!message) return bad(res, 'Vui lòng nhập nội dung tin nhắn (tối thiểu 3 ký tự).')
+  const saved = createContactMessage({ name, email, subject, message })
+  sendContactMessageEmail({ messageData: saved }).catch((err) => {
+    console.warn('[mailer] gửi email liên hệ thất bại:', err?.message || err)
+  })
+  res.status(201).json({ ok: true, data: saved })
 })
 
 // Đăng nhập Google OAuth THẬT (xác thực ID Token từ Google Identity Services)
@@ -271,60 +360,6 @@ publicRouter.post('/auth/google', loginIpLimit, async (req, res) => {
   res.json({ ok: true, user: publicUser(user), provider: 'google', expiresAt })
 })
 
-// Đăng nhập nhanh qua Google / Facebook (mô phỏng OAuth cho đồ án, tạo phiên thật trong DB)
-publicRouter.post('/auth/social', loginIpLimit, async (req, res) => {
-  const provider = txt(req.body?.provider, 16, 2)?.toLowerCase()
-  const email = txt(req.body?.email, 80, 5)?.toLowerCase()
-  const name = txt(req.body?.name, 60, 2) || email?.split('@')[0]
-  if (!['google', 'facebook'].includes(provider)) return bad(res, 'Nhà cung cấp đăng nhập không hợp lệ.')
-  if (!email || !EMAIL_RE.test(email)) return bad(res, 'Email tài khoản liên kết không hợp lệ.')
-
-  let user = findUserByEmail(email)
-  if (!user) {
-    const randomPw = crypto.randomBytes(16).toString('hex')
-    const passwordHash = await hashPassword(randomPw)
-    user = createUser({ email, name, passwordHash, role: 'user', phone: '' })
-  }
-  if (Number(user.is_active) !== 1) return bad(res, 'Tài khoản đã bị vô hiệu hóa.', 403)
-
-  const { token, expiresAt } = createSession(user.id)
-  setSessionCookie(res, token, SESSION_TTL_MS)
-  res.json({ ok: true, user: publicUser(user), provider, expiresAt })
-})
-
-// Đăng nhập nhanh bằng Số điện thoại + OTP (mô phỏng xác thực OTP, tạo phiên thật trong DB)
-publicRouter.post('/auth/phone', loginIpLimit, async (req, res) => {
-  const rawPhone = typeof req.body?.phone === 'string' ? req.body.phone.replace(/\s+/g, '') : ''
-  const otp = typeof req.body?.otp === 'string' ? req.body.otp.trim() : ''
-  const nameInput = txt(req.body?.name, 60, 2)
-  if (!PHONE_RE.test(rawPhone)) return bad(res, 'Số điện thoại Việt Nam không hợp lệ.')
-  if (!/^\d{6}$/.test(otp)) return bad(res, 'Mã OTP phải gồm 6 chữ số.')
-
-  let user = db.prepare('SELECT * FROM users WHERE phone = ?').get(rawPhone)
-  if (!user) {
-    const digits = rawPhone.replace(/\D/g, '')
-    const fallbackEmail = `sdt_${digits}@mayan.vn`
-    user = findUserByEmail(fallbackEmail)
-    if (!user) {
-      const randomPw = crypto.randomBytes(16).toString('hex')
-      const passwordHash = await hashPassword(randomPw)
-      user = createUser({
-        email: fallbackEmail,
-        name: nameInput || `Khách ${digits.slice(-4)}`,
-        passwordHash,
-        role: 'user',
-        phone: rawPhone,
-      })
-    }
-  }
-  if (Number(user.is_active) !== 1) return bad(res, 'Tài khoản đã bị vô hiệu hóa.', 403)
-
-  const { token, expiresAt } = createSession(user.id)
-  setSessionCookie(res, token, SESSION_TTL_MS)
-  writeAuditLog({ adminId: user.id, adminEmail: user.email, action: 'user.login', targetType: 'user', targetId: String(user.id), detail: 'Đăng nhập thành công', ip: req.ip || '' });
-  res.json({ ok: true, user: publicUser(user), expiresAt })
-})
-
 /* ------------------------------------------- Profile & Password (Task 4) */
 // GET /api/profile — Lấy thông tin cá nhân & thống kê đơn hàng
 publicRouter.get('/profile', requireAuth, (req, res) => {
@@ -339,8 +374,6 @@ publicRouter.get('/profile', requireAuth, (req, res) => {
   res.json({
     ok: true,
     user: publicUser(user),
-    wallet: getUserWallet(user.id) || { userId: user.id, balance: 0, transactions: [] },
-    loyalty: getTierProgress(user.total_spent),
     stats: {
       totalBookings: stats?.totalBookings || 0,
       totalSpent: stats?.totalSpent || 0,
@@ -550,32 +583,58 @@ publicRouter.post('/auth/change-password', requireAuth, async (req, res) => {
   db.prepare(`UPDATE users SET password_hash = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`)
     .run(newHash, user.id)
 
-  res.json({ ok: true, message: 'Đổi mật khẩu thành công.' })
+  // Thu hồi toàn bộ phiên trên các thiết bị khác và cấp lại phiên mới cho thiết bị hiện tại
+  revokeAllUserSessions(user.id)
+  const { token, expiresAt } = createSession(user.id)
+  setSessionCookie(res, token, SESSION_TTL_MS)
+
+  res.json({ ok: true, expiresAt, message: 'Đổi mật khẩu thành công. Các thiết bị khác đã được đăng xuất.' })
 })
 
-// POST /api/auth/forgot-password — Quên mật khẩu: sinh OTP 5 phút
-publicRouter.post('/auth/forgot-password', (req, res) => {
+const forgotPwLimit = rateLimitMiddleware('forgot-pw', {
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  keyFn: (req) => `${String(req.body?.email || '').trim().toLowerCase()}|${req.ip || '?'}`,
+})
+
+const resetPwLimit = rateLimitMiddleware('reset-pw', {
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  keyFn: (req) => `${String(req.body?.email || '').trim().toLowerCase()}|${req.ip || '?'}`,
+})
+
+// POST /api/auth/forgot-password — Quên mật khẩu: sinh OTP 5 phút & gửi qua Email SMTP (KHÔNG trả OTP về client)
+publicRouter.post('/auth/forgot-password', forgotPwLimit, async (req, res) => {
   const email = txt(req.body?.email, 80, 5)?.toLowerCase()
   if (!email || !EMAIL_RE.test(email)) return bad(res, 'Email không hợp lệ.')
 
   const user = findUserByEmail(email)
   if (!user) {
-    return res.json({ ok: true, message: 'Nếu email tồn tại, mã xác thực đã được tạo.' })
+    return res.json({ ok: true, message: 'Nếu email tồn tại trong hệ thống, mã xác thực đã được gửi tới hộp thư của bạn.' })
   }
 
   const otp = String(Math.floor(100000 + Math.random() * 900000))
   createPasswordReset(email, otp, 5)
 
-  res.json({
+  try {
+    const mailRes = await sendPasswordResetEmail({ to: email, name: user.name, otp })
+    if (!mailRes?.sent) {
+      return bad(res, mailRes?.reason || 'Hệ thống chưa bật gửi email SMTP. Vui lòng cấu hình SMTP trong trang Quản trị Admin.', 503)
+    }
+  } catch (err) {
+    console.warn('[mailer] gửi OTP quên mật khẩu thất bại:', err?.message || err)
+    return bad(res, `Không thể gửi email xác thực: ${err?.message || 'Lỗi kết nối SMTP.'}`, 502)
+  }
+
+  return res.json({
     ok: true,
-    message: 'Mã xác thực khôi phục mật khẩu có hiệu lực trong 5 phút.',
-    demoOtp: otp,
-    otpHint: otp,
+    emailSent: true,
+    message: 'Mã xác thực 6 chữ số (hiệu lực 5 phút) đã được gửi tới email của bạn. Vui lòng kiểm tra hộp thư.',
   })
 })
 
-// POST /api/auth/reset-password — Đặt lại mật khẩu với OTP
-publicRouter.post('/auth/reset-password', async (req, res) => {
+// POST /api/auth/reset-password — Đặt lại mật khẩu với OTP (có rate-limit & thu hồi mọi phiên cũ)
+publicRouter.post('/auth/reset-password', resetPwLimit, async (req, res) => {
   const email = txt(req.body?.email, 80, 5)?.toLowerCase()
   const otp = String(req.body?.otp || '').trim()
   const newPassword = String(req.body?.newPassword || '')
@@ -597,7 +656,8 @@ publicRouter.post('/auth/reset-password', async (req, res) => {
     .run(newHash, user.id)
 
   consumePasswordReset(email, otp)
-  res.json({ ok: true, message: 'Đặt lại mật khẩu thành công. Bạn có thể đăng nhập ngay.' })
+  revokeAllUserSessions(user.id)
+  res.json({ ok: true, message: 'Đặt lại mật khẩu thành công. Vui lòng đăng nhập lại bằng mật khẩu mới.' })
 })
 
 
@@ -653,7 +713,7 @@ function userBooking(r) {
 // Tham số mới (tùy chọn, giữ tương thích đơn cũ):
 //   room: { roomId, roomsCount, adults, children } + dates {depart,ret} cho đơn khách sạn
 //   strictVoucher: true -> voucher không hợp lệ sẽ LỖI thay vì âm thầm bỏ giảm giá
-function priceBooking({ serviceType, itemId, passengers, promoCode, room, dates, strictVoucher }) {
+function priceBooking({ serviceType, itemId, passengers: _passengers, promoCode, room, dates, strictVoucher }) {
   let title = ''
   let unitPrice = 0
   let base = 0
@@ -670,6 +730,10 @@ function priceBooking({ serviceType, itemId, passengers, promoCode, room, dates,
       const checkout = typeof dates?.ret === 'string' ? dates.ret.trim() : ''
       if (!/^\d{4}-\d{2}-\d{2}$/.test(checkin) || !/^\d{4}-\d{2}-\d{2}$/.test(checkout)) {
         return { error: 'Thiếu hoặc sai ngày nhận/trả phòng.' }
+      }
+      const todayStr = new Date().toISOString().slice(0, 10)
+      if (checkin < todayStr) {
+        return { error: 'Ngày nhận phòng phải từ hôm nay trở về sau.' }
       }
       const nights = Math.round((Date.parse(checkout) - Date.parse(checkin)) / 86400000)
       if (!Number.isFinite(nights) || nights < 1 || nights > 30) {
@@ -691,9 +755,7 @@ function priceBooking({ serviceType, itemId, passengers, promoCode, room, dates,
       base = roomRow.price * nights * roomsCount
       extra = { room: { roomId: roomRow.id, roomName: roomRow.name, nights, roomsCount, adults, children } }
     } else {
-      title = hotel.name
-      unitPrice = hotel.price
-      base = hotel.price
+      return { error: 'Vui lòng chọn hạng phòng hợp lệ.' }
     }
   } else {
     return { error: 'Hệ thống chỉ hỗ trợ dịch vụ Khách sạn (hotel).' }
@@ -740,7 +802,6 @@ publicRouter.post('/bookings', requireAuth, rateLimitMiddleware('booking', { win
   const travelerName = txt(req.body?.traveler?.name, 60, 2)
   const travelerPhone = txt(req.body?.traveler?.phone, 15, 8)
   const travelerEmail = txt(req.body?.traveler?.email, 80, 5)
-  const paymentMethod = txt(req.body?.paymentMethod, 40) || 'Thẻ ATM nội địa'
   const destination = txt(req.body?.destination, 80, 0) ?? ''
   const tripType = txt(req.body?.tripType, 20, 0) ?? ''
   const depart = txt(req.body?.dates?.depart, 10, 0) || null
@@ -781,52 +842,40 @@ publicRouter.post('/bookings', requireAuth, rateLimitMiddleware('booking', { win
 
   const code = generateBookingCode()
   const nowIso = new Date().toISOString()
-  const isWallet = paymentMethod.toLowerCase().includes('ví') || paymentMethod.toLowerCase().includes('balance') || paymentMethod.includes('Số dư')
-  const isSepay = paymentMethod.toLowerCase().includes('sepay') || paymentMethod.toLowerCase().includes('vietqr')
-
-  if (isWallet) {
-    const freshUser = findUserById(userId)
-    const curBalance = Number(freshUser?.balance) || 0
-    if (curBalance < priced.total) {
-      return res.status(400).json({
-        error: `Số dư ví Mây An Nhiên không đủ (Hiện có: ${new Intl.NumberFormat('vi-VN').format(curBalance)}đ, Cần: ${new Intl.NumberFormat('vi-VN').format(priced.total)}đ). Vui lòng nạp thêm tiền vào ví qua SePay VietQR.`,
-        code: 'INSUFFICIENT_BALANCE',
-        balance: curBalance,
-        required: priced.total,
-      })
-    }
-  }
+  // Hệ thống chỉ áp dụng thanh toán trực tiếp SePay VietQR — mọi đơn mới bắt buộc khởi tạo ở trạng thái Chờ thanh toán.
+  const normalizedPaymentMethod = 'SePay VietQR'
+  expirePendingBookings()
 
   // P1-02: kiểm tra tồn kho TẠI THỜI ĐIỂM GHI, bên trong transaction khóa ghi.
-  // BEGIN IMMEDIATE lấy khóa viết ngay -> hai request đồng thời seri hoá tại
-  // SQLite; kiểm tra trùng lặp + INSERT diễn ra nguyên tử (không có "check rồi
-  // insert" tách ra bên ngoài). SQLITE_BUSY -> thử lại, không bao giờ trả 500.
   const INSERT_COLS = 'code, user_id, service_type, item_id, title, status, payment_method, payment_status, traveler_name, traveler_phone, traveler_email, email, passengers, promo_code, unit_price, discount, total, destination, trip_type, depart_date, return_date, idempotency_key, client_id, created_at, updated_at, room_id, room_name, nights, rooms_count, adults, children'
   const INSERT_VALUES = '(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
 
   let created = null
-  let _lastErr = null
   const MAX_INVENTORY_RETRY = 6
   for (let attempt = 0; attempt < MAX_INVENTORY_RETRY; attempt += 1) {
     try {
       db.exec('BEGIN IMMEDIATE')
 
-      // Kiểm tra lại trong khoá viết: phòng đã có đơn khác giữ trong khoảng chồng lấn?
+      // Kiểm tra lại trong khoá viết theo số phòng tồn thực tế (`total_rooms`)
       if (priced.room) {
-        if (!roomIsAvailable(priced.room.roomId, depart, ret)) {
+        const inv = getRoomInventory(priced.room.roomId, depart, ret)
+        if (inv.remaining < priced.room.roomsCount) {
           db.exec('ROLLBACK')
           return res.status(409).json({
-            error: 'Phòng đã được đặt cho khoảng thời gian này. Vui lòng chọn ngày khác hoặc phòng khác.',
+            error: inv.remaining > 0
+              ? `Hạng phòng này chỉ còn ${inv.remaining} phòng trống trong khoảng thời gian đã chọn.`
+              : 'Phòng đã hết chỗ cho khoảng thời gian này. Vui lòng chọn ngày khác hoặc phòng khác.',
             code: 'ROOM_UNAVAILABLE',
+            remainingRooms: inv.remaining,
           })
         }
       }
 
       db.prepare(`INSERT INTO bookings (${INSERT_COLS}) VALUES ${INSERT_VALUES}`)
         .run(code, userId, serviceType, itemId, priced.title,
-          isSepay ? 'Chờ thanh toán' : 'Đã xác nhận',
-          isWallet ? 'Số dư ví Mây An Nhiên' : paymentMethod,
-          isSepay ? 'pending' : 'paid',
+          'Chờ thanh toán',
+          normalizedPaymentMethod,
+          'pending',
           travelerName, travelerPhone, travelerEmail, req.session.user.email, passengers, promoCode,
           priced.unitPrice, priced.discount, priced.total, destination, tripType, depart, ret,
           idempotencyKey, clientId, nowIso, nowIso,
@@ -844,7 +893,6 @@ publicRouter.post('/bookings', requireAuth, rateLimitMiddleware('booking', { win
       created = db.prepare('SELECT * FROM bookings WHERE code = ?').get(code)
       break
     } catch (err) {
-      _lastErr = err
       try { db.exec('ROLLBACK') } catch { /* không có transaction để hoàn tác */ }
       const msg = String(err?.message || '')
       if ((msg.includes('SQLITE_BUSY') || msg.includes('busy')) && attempt < MAX_INVENTORY_RETRY - 1) {
@@ -868,40 +916,15 @@ publicRouter.post('/bookings', requireAuth, rateLimitMiddleware('booking', { win
       code: 'SERVER_BUSY',
     })
   }
-  if (isWallet) {
-    try {
-      const payResult = payWithWallet({
-        userId,
-        amount: priced.total,
-        bookingCode: code,
-        description: `Thanh toán đơn ${code} bằng số dư ví Mây An Nhiên`,
-      })
-      const orderId = `WAL_${code}_${Date.now()}`
-      try {
-        db.prepare(`INSERT INTO payment_attempts
-            (booking_code, user_id, provider, order_id, request_id, amount, status, trans_id, env)
-            VALUES (?,?,?,?,?,?,?,?,?)`)
-          .run(code, userId, 'wallet_balance', orderId, orderId, priced.total, 'paid', String(payResult.transactionId), 'production')
-      } catch {}
-      realtimeBus.publish('user:balance:updated', { userId, balance: payResult.balance, deducted: priced.total }, 'all')
-      realtimeBus.publish('user:balance:updated', { userId, balance: payResult.balance, deducted: priced.total }, `user:${userId}`)
-      broadcastPaymentReceived({ bookingCode: code, orderId, amount: priced.total, provider: 'wallet_balance' })
-    } catch (payErr) {
-      console.error('[routes-public] Lỗi trừ số dư ví:', payErr.message)
-    }
-  }
-
-  // Tự động tích lũy điểm thưởng & thăng hạng thành viên nếu đơn đã xác nhận / thanh toán
-  if (isWallet || (created && created.status === 'Đã xác nhận')) {
-    try {
-      addLoyaltyForBooking(userId, priced.total)
-    } catch (loyaltyErr) {
-      console.warn('[loyalty] Lỗi cộng điểm thưởng loyalty:', loyaltyErr.message)
-    }
-  }
 
   const formatted = userBooking(created)
   broadcastBookingCreated(formatted)
+  const recipientEmail = formatted.traveler?.email || req.session?.user?.email
+  if (recipientEmail) {
+    sendBookingCreatedEmail({ to: recipientEmail, booking: formatted }).catch((err) => {
+      console.warn('[mailer] gửi email xác nhận đặt phòng thất bại:', err?.message || err)
+    })
+  }
   try {
     pushNotification(userId, {
       title: 'Đặt chỗ thành công',
@@ -934,6 +957,10 @@ publicRouter.patch('/bookings/:code/cancel', requireAuth, async (req, res) => {
     const nextPaymentOnCancel = row.payment_status === 'paid' ? 'refund_pending' : row.payment_status
     db.prepare(`UPDATE bookings SET status = 'Đã hủy', payment_status = ?, cancel_reason = 'Khách hàng tự hủy đơn',
                 updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`).run(nextPaymentOnCancel, row.id)
+    if (row.promo_code && row.promo_code !== 'Không dùng' && Number(row.discount) > 0) {
+      db.prepare(`UPDATE promotions SET used_count = MAX(used_count - 1, 0),
+                  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE code = ? COLLATE NOCASE`).run(row.promo_code)
+    }
     db.exec('COMMIT')
     updated = db.prepare('SELECT * FROM bookings WHERE id = ?').get(row.id)
   } catch (err) {
@@ -949,7 +976,14 @@ publicRouter.patch('/bookings/:code/cancel', requireAuth, async (req, res) => {
       link: '#/bookings',
     })
   } catch { }
-  res.json({ ok: true, booking: userBooking(updated) })
+  const cancelledBooking = userBooking(updated)
+  const cancelEmail = cancelledBooking.traveler?.email || req.session?.user?.email
+  if (cancelEmail) {
+    sendBookingCancelledEmail({ to: cancelEmail, booking: cancelledBooking }).catch((err) => {
+      console.warn('[mailer] gửi email hủy đặt phòng thất bại:', err?.message || err)
+    })
+  }
+  res.json({ ok: true, booking: cancelledBooking })
 })
 
 /* ----------------------------------------------------------- E-Ticket PDF */
@@ -1003,13 +1037,17 @@ publicRouter.get('/bookings/:id/eticket', requireAuth, async (req, res) => {
     const setBold = () => { if (hasUnicode) doc.font('MainBold'); else doc.font('Helvetica-Bold') }
     const setRegular = () => { if (hasUnicode) doc.font('Main'); else doc.font('Helvetica') }
 
+    const contact = getContactInfo()
+    const ticketHotline = contact?.phones?.[0]?.number || '1900 1833'
+    const ticketEmail = contact?.emails?.[0]?.email || 'hotro@mayannhien.vn'
+
     // --- Header Banner ---
     doc.rect(40, 40, 515, 75).fill('#0f766e')
     setBold()
-    doc.fillColor('#ffffff').fontSize(18).text('MÂY AN NHIÊN · TRAVEL & HOSPITALITY', 55, 55)
+    doc.fillColor('#ffffff').fontSize(18).text(`${(contact?.hotelName || 'MÂY AN NHIÊN HOTEL').toUpperCase()}`, 55, 55)
     setRegular()
-    doc.fillColor('#ccfbf1').fontSize(11).text('VÉ ĐIỆN TỬ & XÁC NHẬN ĐẶT CHỖ (E-TICKET / VOUCHER)', 55, 80)
-    doc.fillColor('#ffffff').fontSize(9).text('Hotline: 1900 6868  ·  Email: booking@mayannhien.vn', 55, 96)
+    doc.fillColor('#ccfbf1').fontSize(11).text('PHIẾU XÁC NHẬN ĐẶT PHÒNG & VÉ ĐIỆN TỬ (E-TICKET)', 55, 80)
+    doc.fillColor('#ffffff').fontSize(9).text(`Hotline: ${ticketHotline}  ·  Email: ${ticketEmail}`, 55, 96)
 
     // --- Booking Code & Status Strip ---
     doc.rect(40, 125, 515, 45).fill('#f1f5f9')
@@ -1017,7 +1055,7 @@ publicRouter.get('/bookings/:id/eticket', requireAuth, async (req, res) => {
     doc.fillColor('#0f172a').fontSize(14).text(`MÃ ĐẶT CHỖ: ${booking.code}`, 55, 138)
     setRegular()
     const isPaid = booking.payment_status === 'paid'
-    const statusText = isPaid ? 'ĐÃ THANH TOÁN (MOMO)' : booking.status
+    const statusText = isPaid ? 'ĐÃ THANH TOÁN (SEPAY)' : booking.status
     doc.fillColor(isPaid ? '#047857' : '#0369a1').fontSize(12).text(`TRẠNG THÁI: ${statusText.toUpperCase()}`, 340, 138, { align: 'right', width: 200 })
 
     // --- Details Box ---
@@ -1096,7 +1134,7 @@ publicRouter.get('/bookings/:id/eticket', requireAuth, async (req, res) => {
       .text('1. Vui lòng mang theo CMND/CCCD/Hộ chiếu gốc còn hạn để làm thủ tục nhận phòng tại quầy lễ tân.', 55, 575)
       .text('2. Thời gian nhận phòng tiêu chuẩn từ 14:00 và trả phòng trước 12:00 cùng ngày.', 55, 590)
       .text('3. Phiếu đặt phòng đã được ký số bảo mật, không được tẩy xóa hoặc sửa chữa thông tin.', 55, 605)
-      .text('4. Mọi thắc mắc và hỗ trợ khẩn cấp, vui lòng liên hệ tổng đài 1900 1833 hoặc email hotro@mayannhien.vn.', 55, 620)
+      .text(`4. Mọi thắc mắc và hỗ trợ khẩn cấp, vui lòng liên hệ tổng đài ${ticketHotline} hoặc email ${ticketEmail}.`, 55, 620)
 
     // --- Footer ---
     doc.rect(40, 750, 515, 0.5).strokeColor('#cbd5e1').stroke()
@@ -1301,18 +1339,21 @@ publicRouter.get('/rooms/available', (req, res) => {
       return bad(res, 'Thời gian lưu trú phải từ 1 đến 30 đêm (trả phòng phải sau nhận phòng).')
     }
   }
+  expirePendingBookings()
   const rooms = listRooms()
     .filter((r) => !hotelId || r.hotelId === hotelId)
-    .filter((r) => {
-      if (!checkIn || !checkOut) return true
-      return roomIsAvailable(r.id, checkIn, checkOut)
+    .map((r) => {
+      if (!checkIn || !checkOut) return { ...r, available: true, remainingRooms: r.totalRooms || 5 }
+      const inv = getRoomInventory(r.id, checkIn, checkOut)
+      return { ...r, available: inv.remaining > 0, remainingRooms: inv.remaining, totalRooms: inv.totalRooms }
     })
+    .filter((r) => r.available)
   res.json({
     ok: true,
     hotelId: hotelId || null,
     checkIn: checkIn || null,
     checkOut: checkOut || null,
-    rooms: rooms.map((r) => ({ ...r, available: true })),
+    rooms,
   })
 })
 
@@ -1326,8 +1367,8 @@ publicRouter.get('/hotels/:id/reviews', (req, res) => {
   res.json({ ok: true, hotelId, stats, reviews, items: reviews })
 })
 
-// POST /api/hotels/:id/reviews — Gửi đánh giá / phản ánh mới
-publicRouter.post('/hotels/:id/reviews', (req, res) => {
+// POST /api/hotels/:id/reviews — Gửi đánh giá / phản ánh mới (Bắt buộc đăng nhập)
+publicRouter.post('/hotels/:id/reviews', requireAuth, (req, res) => {
   const hotelId = String(req.params.id || '').trim()
   const hotel = db.prepare('SELECT id FROM hotels WHERE id = ?').get(hotelId)
   if (!hotel) return bad(res, 'Khách sạn không tồn tại.', 404)
@@ -1338,9 +1379,9 @@ publicRouter.post('/hotels/:id/reviews', (req, res) => {
   const type = req.body?.type === 'feedback' ? 'feedback' : 'review'
   const category = txt(req.body?.category, 60, 0) || ''
 
-  const user = req.session?.user
-  const userId = user?.id || 1
-  const userName = txt(req.body?.userName, 60, 2) || txt(req.body?.name, 60, 2) || user?.name || 'Khách hàng'
+  const user = req.session.user
+  const userId = user.id
+  const userName = txt(req.body?.userName, 60, 2) || txt(req.body?.name, 60, 2) || user.name || 'Khách hàng'
 
   const created = createHotelReview({
     hotelId,
@@ -1351,7 +1392,8 @@ publicRouter.post('/hotels/:id/reviews', (req, res) => {
     rating,
     comment,
   })
-  res.status(201).json({ ok: true, review: created })
+  const hasBooking = !!db.prepare("SELECT 1 FROM bookings WHERE user_id = ? AND status != 'Đã hủy' LIMIT 1").get(userId)
+  res.status(201).json({ ok: true, review: { ...created, verified_stay: hasBooking ? 1 : 0 } })
 })
 
 /* ------------------------------------------------------- admin API (RBAC) */

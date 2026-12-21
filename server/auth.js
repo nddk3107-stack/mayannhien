@@ -12,7 +12,15 @@ export function parseCookies(req) {
   const out = {}
   for (const part of raw.split(';')) {
     const i = part.indexOf('=')
-    if (i > -1) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim())
+    if (i > -1) {
+      const k = part.slice(0, i).trim()
+      const v = part.slice(i + 1).trim()
+      try {
+        out[k] = decodeURIComponent(v)
+      } catch {
+        out[k] = v
+      }
+    }
   }
   return out
 }
@@ -81,9 +89,10 @@ export function requireAdmin(req, res, next) {
 // là server-to-server nên được miễn kiểm tra CSRF.
 export function csrfGuard(req, res, next) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next()
-  if (req.path.includes('/webhook') || req.path.includes('/ipn') || req.path.includes('/sepay')) return next()
+  // Chỉ miễn CSRF cho webhook server-to-server (SePay Webhook / MoMo IPN)
+  if (req.path.includes('/webhook') || req.path.includes('/ipn') || req.path === '/sepay' || req.path === '/sepay/') return next()
   const xrw = String(req.headers['x-requested-with'] || '').toLowerCase()
-  if (xrw === 'fetch' || xrw === 'xmlhttprequest' || xrw || String(req.headers['content-type'] || '').includes('multipart/form-data')) return next()
+  if (xrw === 'fetch' || xrw === 'xmlhttprequest' || xrw) return next()
   return res.status(403).json({ error: 'CSRF: thiếu header X-Requested-With.' })
 }
 

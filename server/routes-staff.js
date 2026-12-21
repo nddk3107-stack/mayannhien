@@ -10,13 +10,15 @@ export const staffRouter = express.Router()
 // Chặn toàn bộ route lễ tân: chỉ cho phép role 'staff' hoặc 'admin'
 staffRouter.use(requireRole('staff', 'admin'))
 
-// POST /api/staff/checkin/verify — Quét & xác thực QR Check-in
+// POST /api/staff/checkin/verify — Quét & xác thực QR Check-in (tách biệt rõ quét QR bắt buộc HMAC vs nhập tay tại quầy)
 staffRouter.post('/checkin/verify', (req, res) => {
   let data = req.body || {}
   const rawQr = data?.qrData ?? data?.qrContent
+  let isQrPayload = false
   if (rawQr && typeof rawQr === 'string') {
     const trimmed = rawQr.trim()
     if (trimmed.startsWith('{')) {
+      isQrPayload = true
       try {
         data = JSON.parse(trimmed)
       } catch {
@@ -26,7 +28,10 @@ staffRouter.post('/checkin/verify', (req, res) => {
       data = { ...data, code: trimmed }
     }
   } else if (rawQr && typeof rawQr === 'object') {
+    isQrPayload = true
     data = rawQr
+  } else if (data?.issuedAt || data?.sig || data?.signature) {
+    isQrPayload = true
   }
 
   const passedSig = data?.sig || data?.signature
@@ -37,8 +42,22 @@ staffRouter.post('/checkin/verify', (req, res) => {
     return res.status(400).json({ ok: false, error: 'Thiếu mã đặt chỗ (booking code) hoặc ID đơn hàng.' })
   }
 
-  // Nếu có chữ ký HMAC kèm theo, kiểm tra tính toàn vẹn chống giả mạo
+  // Quét QR JSON BẮT BUỘC phải có chữ ký HMAC hợp lệ (chống bỏ sig để giả mạo mã QR)
   const secret = process.env.SESSION_SECRET || 'mayan-secret-key-2025'
+  if (isQrPayload && !passedSig) {
+    writeAuditLog({
+      actorId: req.session.user.id,
+      actorEmail: req.session.user.email,
+      action: 'staff.checkin.missing_qr_sig_rejected',
+      entityType: 'booking',
+      entityId: String(bookingCode || bookingId),
+      detail: 'Từ chối mã QR JSON không có chữ ký HMAC',
+      ip: req.ip,
+    })
+    return res.status(400).json({ ok: false, error: 'Mã QR thiếu chữ ký xác thực bảo mật.' })
+  }
+
+  const checkinMethod = passedSig ? 'qr_hmac' : 'manual_code'
   if (passedSig) {
     const { sig: _sig, signature: _signature, ...rest } = data
     const expectedFull = crypto.createHmac('sha256', secret).update(JSON.stringify(rest)).digest('hex')
@@ -84,6 +103,11 @@ staffRouter.post('/checkin/verify', (req, res) => {
       return res.status(409).json({ ok: false, error: 'Đơn đặt chỗ đã bị hủy, không thể check-in.' })
     }
 
+    if (current.status === 'Hoàn tất') {
+      db.exec('ROLLBACK')
+      return res.status(409).json({ ok: false, error: 'Đơn đặt chỗ đã hoàn tất, không thể check-in lại.' })
+    }
+
     if (current.status === 'checked_in') {
       db.exec('ROLLBACK')
       return res.status(409).json({
@@ -116,7 +140,7 @@ staffRouter.post('/checkin/verify', (req, res) => {
       action: 'staff.checkin.success',
       entityType: 'booking',
       entityId: String(current.code),
-      detail: `Check-in thành công: khách ${current.traveler_name}, dịch vụ ${current.service_type}`,
+      detail: `Check-in thành công (${checkinMethod}): khách ${current.traveler_name}, dịch vụ ${current.service_type}`,
       ip: req.ip,
     })
 

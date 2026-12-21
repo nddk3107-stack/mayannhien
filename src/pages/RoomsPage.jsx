@@ -70,14 +70,15 @@ export function RoomGallery({ hotel, room }) {
   if (images.length === 0) {
     return <RoomImage fallback={hotel?.image} alt={room?.name} className="room-gallery-main" />
   }
+  const activeSrc = images[Math.min(active, images.length - 1)]
   return (
     <div className="room-gallery">
-      <RoomImage src={images[Math.min(active, images.length - 1)]} fallback={hotel?.image} alt={room?.name} className="room-gallery-main" />
+      <RoomImage key={activeSrc} src={activeSrc} fallback={hotel?.image} alt={room?.name} className="room-gallery-main" />
       {images.length > 1 && (
         <div className="room-gallery-thumbs">
           {images.map((img, index) => (
             <button key={img} type="button" className={index === active ? 'active' : ''} onClick={() => setActive(index)} aria-label={`Ảnh ${index + 1}`}>
-              <RoomImage src={img} alt={`${room.name} ${index + 1}`} className="room-thumb-img" />
+              <RoomImage key={img} src={img} alt={`${room.name} ${index + 1}`} className="room-thumb-img" />
             </button>
           ))}
         </div>

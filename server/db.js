@@ -145,6 +145,7 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_bookings_user ON bookings(user_id, created_at DESC);
   CREATE INDEX IF NOT EXISTS idx_bookings_status ON bookings(status);
+  CREATE INDEX IF NOT EXISTS idx_bookings_created_status ON bookings(created_at, status, payment_status);
 `)
 
 /* ------------------------------------------------- thanh toán & audit log */
@@ -305,6 +306,7 @@ try {
   ensureColumn('bookings', 'cancel_reason', 'TEXT')
   ensureColumn('bookings', 'internal_note', 'TEXT')
   ensureColumn('bookings', 'completed_at', 'TEXT')
+  db.exec('CREATE INDEX IF NOT EXISTS idx_bookings_room_dates ON bookings(room_id, depart_date, return_date)')
   // Idempotency chống ghi trùng + cột đánh dấu đơn không định giá được (legacy).
   ensureColumn('bookings', 'idempotency_key', 'TEXT')
   ensureColumn('bookings', 'client_id', 'TEXT')
@@ -915,10 +917,25 @@ export function deleteExtraService(id) {
   return res.changes > 0
 }
 
+export function ensureReviewsColumns() {
+  const cols = db.prepare('PRAGMA table_info(reviews)').all().map((c) => c.name)
+  if (!cols.includes('admin_reply')) {
+    db.exec("ALTER TABLE reviews ADD COLUMN admin_reply TEXT NOT NULL DEFAULT ''")
+  }
+  if (!cols.includes('admin_reply_at')) {
+    db.exec('ALTER TABLE reviews ADD COLUMN admin_reply_at TEXT')
+  }
+}
+
 export function listHotelReviews(hotelId) {
+  ensureReviewsColumns()
   return db.prepare(`
-    SELECT r.id, r.hotel_id, r.user_id, r.user_name, r.type, r.category, r.rating, r.comment, r.created_at,
-           u.avatar_url
+    SELECT r.id, r.hotel_id, r.user_id, r.user_name, r.type, r.category, r.rating, r.comment,
+           r.admin_reply, r.admin_reply_at, r.created_at,
+           u.avatar_url,
+           CASE WHEN EXISTS (
+             SELECT 1 FROM bookings b WHERE b.user_id = r.user_id AND b.status != 'Đã hủy'
+           ) THEN 1 ELSE 0 END AS verified_stay
     FROM reviews r
     LEFT JOIN users u ON r.user_id = u.id
     WHERE r.hotel_id = ?
@@ -951,6 +968,30 @@ export function createHotelReview({ hotelId, userId, userName, type = 'review', 
       db.prepare(`UPDATE hotels SET rating = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`).run(stats.avgRating, hotelId)
   }
   return db.prepare('SELECT * FROM reviews WHERE id = ?').get(res.lastInsertRowid)
+}
+
+export function replyHotelReview(reviewId, replyText) {
+  ensureReviewsColumns()
+  const cur = db.prepare('SELECT * FROM reviews WHERE id = ?').get(Number(reviewId))
+  if (!cur) return null
+  const clean = String(replyText || '').trim().slice(0, 1000)
+  db.prepare(`
+    UPDATE reviews
+    SET admin_reply = ?, admin_reply_at = CASE WHEN ? != '' THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE NULL END
+    WHERE id = ?
+  `).run(clean, clean, cur.id)
+  return db.prepare('SELECT * FROM reviews WHERE id = ?').get(cur.id)
+}
+
+export function deleteHotelReview(reviewId) {
+  const cur = db.prepare('SELECT id, hotel_id FROM reviews WHERE id = ?').get(Number(reviewId))
+  if (!cur) return false
+  db.prepare('DELETE FROM reviews WHERE id = ?').run(cur.id)
+  const stats = getHotelReviewStats(cur.hotel_id)
+  if (stats.avgRating > 0) {
+    db.prepare(`UPDATE hotels SET rating = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`).run(stats.avgRating, cur.hotel_id)
+  }
+  return true
 }
 
 export function createPasswordReset(email, otp, ttlMinutes = 5) {
@@ -1361,20 +1402,192 @@ export function seedStaffUser() {
         acc.totalSpent,
         acc.memberTier
       )
-    } else {
+    } else if (process.env.RESET_DEFAULT_ADMIN === 'true') {
       db.prepare(`
         UPDATE users
-        SET role = ?, password_hash = ?, is_active = 1,
-            balance = CASE WHEN balance < ? THEN ? ELSE balance END
+        SET role = ?, password_hash = ?, is_active = 1
         WHERE id = ?
-      `).run(acc.role, pwHash, acc.balance, acc.balance, existing.id)
+      `).run(acc.role, pwHash, existing.id)
     }
   }
+}
+
+export const DEFAULT_CONTACT_INFO = {
+  hotelName: 'Mây An Nhiên Hotel',
+  description: 'Mây An Nhiên Hotel tọa lạc ngay bờ biển Mỹ Khê, thuận tiện di chuyển đến sân bay quốc tế Đà Nẵng và trung tâm thành phố.',
+  address: 'Đường Võ Nguyên Giáp, Biển Mỹ Khê, Quận Sơn Trà, TP. Đà Nẵng',
+  checkinTime: '14:00',
+  checkoutTime: '12:00',
+  phones: [
+    { id: 'p1', label: 'Lễ tân 24/7', number: '+84 1900 1833' },
+    { id: 'p2', label: 'Đặt phòng đoàn', number: '+84 888 131 067' },
+  ],
+  emails: [
+    { id: 'e1', label: 'Email hỗ trợ', email: 'hotro@mayannhien.vn' },
+  ],
+  socials: [
+    { id: 's1', label: 'Facebook', url: 'https://www.facebook.com' },
+    { id: 's2', label: 'Instagram', url: 'https://www.instagram.com' },
+  ],
+}
+
+export function ensureSiteSettingsTable() {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS site_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+    );
+    CREATE TABLE IF NOT EXISTS contact_messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL,
+      subject TEXT NOT NULL DEFAULT '',
+      message TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'new',
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+    );
+  `)
+}
+
+export function createContactMessage({ name, email, subject = '', message }) {
+  ensureSiteSettingsTable()
+  const info = db.prepare(`
+    INSERT INTO contact_messages (name, email, subject, message)
+    VALUES (?, ?, ?, ?)
+  `).run(name, email, subject, message)
+  return db.prepare('SELECT * FROM contact_messages WHERE id = ?').get(info.lastInsertRowid)
+}
+
+export function listContactMessages(limit = 50) {
+  ensureSiteSettingsTable()
+  return db.prepare('SELECT * FROM contact_messages ORDER BY id DESC LIMIT ?').all(limit)
+}
+
+export function deleteContactMessage(id) {
+  ensureSiteSettingsTable()
+  const res = db.prepare('DELETE FROM contact_messages WHERE id = ?').run(Number(id))
+  return res.changes > 0
+}
+
+export function getContactInfo() {
+  ensureSiteSettingsTable()
+  const row = db.prepare("SELECT value FROM site_settings WHERE key = 'contact_info'").get()
+  if (!row?.value) return { ...DEFAULT_CONTACT_INFO }
+  try {
+    const parsed = JSON.parse(row.value)
+    return {
+      ...DEFAULT_CONTACT_INFO,
+      ...parsed,
+      phones: Array.isArray(parsed.phones) ? parsed.phones : DEFAULT_CONTACT_INFO.phones,
+      emails: Array.isArray(parsed.emails) ? parsed.emails : DEFAULT_CONTACT_INFO.emails,
+      socials: Array.isArray(parsed.socials) ? parsed.socials : DEFAULT_CONTACT_INFO.socials,
+    }
+  } catch {
+    return { ...DEFAULT_CONTACT_INFO }
+  }
+}
+
+export function saveContactInfo(nextInfo) {
+  ensureSiteSettingsTable()
+  const clean = {
+    hotelName: String(nextInfo.hotelName || DEFAULT_CONTACT_INFO.hotelName).trim().slice(0, 120),
+    description: String(nextInfo.description || '').trim().slice(0, 500),
+    address: String(nextInfo.address || '').trim().slice(0, 240),
+    checkinTime: String(nextInfo.checkinTime || '14:00').trim().slice(0, 10),
+    checkoutTime: String(nextInfo.checkoutTime || '12:00').trim().slice(0, 10),
+    phones: Array.isArray(nextInfo.phones) ? nextInfo.phones : [],
+    emails: Array.isArray(nextInfo.emails) ? nextInfo.emails : [],
+    socials: Array.isArray(nextInfo.socials) ? nextInfo.socials : [],
+  }
+  db.prepare(`
+    INSERT INTO site_settings (key, value, updated_at)
+    VALUES ('contact_info', ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+    ON CONFLICT(key) DO UPDATE SET
+      value = excluded.value,
+      updated_at = excluded.updated_at
+  `).run(JSON.stringify(clean))
+  return clean
+}
+
+export function getEnvSmtpDefaults() {
+  return {
+    enabled: process.env.SMTP_ENABLED === 'true' || Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS),
+    host: String(process.env.SMTP_HOST || 'smtp.gmail.com').trim(),
+    port: Number(process.env.SMTP_PORT) || 465,
+    secure: process.env.SMTP_SECURE !== undefined ? process.env.SMTP_SECURE === 'true' : (Number(process.env.SMTP_PORT) || 465) === 465,
+    user: String(process.env.SMTP_USER || '').trim(),
+    pass: String(process.env.SMTP_PASS || '').trim(),
+    fromName: String(process.env.SMTP_FROM_NAME || 'Mây An Nhiên Hotel').trim(),
+    fromEmail: String(process.env.SMTP_FROM_EMAIL || process.env.SMTP_USER || 'hotro@mayannhien.vn').trim(),
+    adminEmail: String(process.env.SMTP_ADMIN_EMAIL || process.env.SMTP_USER || 'admin@mayannhien.vn').trim(),
+  }
+}
+
+export function getSmtpSettings() {
+  ensureSiteSettingsTable()
+  const defaults = getEnvSmtpDefaults()
+  const row = db.prepare("SELECT value FROM site_settings WHERE key = 'smtp_settings'").get()
+  if (!row?.value) return defaults
+  try {
+    const parsed = JSON.parse(row.value)
+    return {
+      ...defaults,
+      ...parsed,
+      port: Number(parsed.port) || defaults.port,
+      secure: typeof parsed.secure === 'boolean' ? parsed.secure : defaults.secure,
+      enabled: typeof parsed.enabled === 'boolean' ? parsed.enabled : defaults.enabled,
+    }
+  } catch {
+    return defaults
+  }
+}
+
+export function getMaskedSmtpSettings() {
+  const s = getSmtpSettings()
+  return {
+    enabled: Boolean(s.enabled),
+    host: s.host,
+    port: s.port,
+    secure: Boolean(s.secure),
+    user: s.user,
+    hasPassword: Boolean(s.pass),
+    fromName: s.fromName,
+    fromEmail: s.fromEmail,
+    adminEmail: s.adminEmail,
+  }
+}
+
+export function saveSmtpSettings(next) {
+  ensureSiteSettingsTable()
+  const cur = getSmtpSettings()
+  const port = Number(next.port ?? cur.port) || 465
+  const clean = {
+    enabled: typeof next.enabled === 'boolean' ? next.enabled : Boolean(cur.enabled),
+    host: String(next.host ?? cur.host).trim().slice(0, 120),
+    port: port >= 1 && port <= 65535 ? port : 465,
+    secure: typeof next.secure === 'boolean' ? next.secure : port === 465,
+    user: String(next.user ?? cur.user).trim().slice(0, 120),
+    // Nếu bỏ trống mật khẩu khi cập nhật thì giữ nguyên mật khẩu cũ
+    pass: typeof next.pass === 'string' && next.pass.trim() !== '' ? next.pass.trim().slice(0, 200) : cur.pass,
+    fromName: String(next.fromName ?? cur.fromName).trim().slice(0, 100) || 'Mây An Nhiên Hotel',
+    fromEmail: String(next.fromEmail ?? cur.fromEmail).trim().slice(0, 120),
+    adminEmail: String(next.adminEmail ?? cur.adminEmail).trim().slice(0, 120),
+  }
+  db.prepare(`
+    INSERT INTO site_settings (key, value, updated_at)
+    VALUES ('smtp_settings', ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+    ON CONFLICT(key) DO UPDATE SET
+      value = excluded.value,
+      updated_at = excluded.updated_at
+  `).run(JSON.stringify(clean))
+  return getMaskedSmtpSettings()
 }
 
 try {
   seedReviews()
   seedStaffUser()
+  ensureSiteSettingsTable()
 } catch {
   // Bỏ qua lỗi nếu bảng chưa sẵn sàng trong mock/test runner
 }

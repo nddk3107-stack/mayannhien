@@ -272,7 +272,7 @@ export const KNOWN_PAGES = [
   'home', 'hotel', 'rooms', 'checkout-hotel',
   'facilities', 'contact', 'about',
   'bookings', 'admin', 'profile',
-  'staff/scanner', 'ai-planner', 'ai-chat',
+  'staff/scanner', 'ai-chat',
 ]
 
 const PAGE_ALIASES = {

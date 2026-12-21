@@ -7,9 +7,14 @@ import multer from 'multer'
 import ExcelJS from 'exceljs'
 import {
   db, listHotels, listPromotions, hotelOut, promoOut,
-  roomOut, addLoyaltyForBooking,
+  roomOut,
+  getContactInfo, saveContactInfo, DEFAULT_CONTACT_INFO,
+  listContactMessages, deleteContactMessage,
+  replyHotelReview, deleteHotelReview,
+  getMaskedSmtpSettings, saveSmtpSettings,
   deleteSessionsOfUser, writeAuditLog, listAuditLog, listAuditLogsFiltered, listPaymentAttempts, listPaymentTransactions,
 } from './db.js'
+import { sendTestEmail, sendRefundConfirmedEmail } from './mailer.js'
 import os from 'node:os'
 import { requireAdmin } from './auth.js'
 import { broadcastBookingUpdated, broadcastCatalogUpdated, broadcastDashboardUpdate, pushNotification } from './realtime.js'
@@ -28,6 +33,11 @@ const int = (v, min, max) => {
   return Number.isInteger(n) && n >= min && n <= max ? n : null
 }
 const bool = (v) => (typeof v === 'boolean' ? v : v === 1 || v === '1' || v === 'true' ? true : v === 0 || v === '0' || v === 'false' ? false : null)
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/
+const safeExcelCell = (v) => {
+  const s = String(v ?? '')
+  return /^[=+\-@\t\r]/.test(s) ? `'${s}` : s
+}
 const newId = (prefix) => `${prefix}-${randomBytes(3).toString('hex')}`
 const exists = (table, id) => !!db.prepare(`SELECT 1 FROM ${table} WHERE id = ?`).get(String(id))
 
@@ -174,8 +184,9 @@ function computeFinancialsForPeriod(fromDate, toDate) {
   const gmv = Number(validRow.gmv) || 0
   const total_discount = Number(validRow.total_discount) || 0
   const total_refund = Number(refundRow.total_refund) || 0
-  // net_revenue = gmv - total_discount - total_refund
-  const net_revenue = Math.max(gmv - total_discount - total_refund, 0)
+  // validRow chỉ gồm các đơn hợp lệ đã thanh toán (chưa bao gồm đơn refunded),
+  // nên net_revenue = gmv - total_discount (không trừ trùng total_refund lần thứ 2).
+  const net_revenue = Math.max(gmv - total_discount, 0)
 
   return {
     gmv,
@@ -258,40 +269,32 @@ export function buildDashboardOverview(rangeParam = '30d') {
   const promosCount = db.prepare('SELECT COUNT(*) AS c FROM promotions WHERE is_active = 1').get().c
 
   // C. Khối Biểu đồ & Phân bổ
-  // 1. revenue_chart theo ngày
+  // 1. revenue_chart theo ngày (tối ưu bằng 1 câu GROUP BY duy nhất thay vì 90 query trong vòng lặp)
   const chartDays = Math.min(Math.max(bounds.chartDays || 14, 7), 31)
+  const chartStartDate = new Date(Date.now() - (chartDays - 1) * 86400000).toISOString().slice(0, 10)
+  const chartRows = db.prepare(`
+    SELECT
+      substr(created_at, 1, 10) AS day,
+      COUNT(*) AS all_orders,
+      SUM(CASE WHEN payment_status = 'paid' AND status IN ('Đã xác nhận', 'Đã thanh toán', 'checked_in', 'Hoàn tất') THEN 1 ELSE 0 END) AS paid_orders,
+      COALESCE(SUM(CASE WHEN payment_status = 'paid' AND status IN ('Đã xác nhận', 'Đã thanh toán', 'checked_in', 'Hoàn tất') THEN total ELSE 0 END), 0) AS paid_rev,
+      COALESCE(SUM(CASE WHEN payment_status = 'refunded' THEN total ELSE 0 END), 0) AS refund_rev
+    FROM bookings
+    WHERE legacy = 0 AND substr(created_at, 1, 10) >= ?
+    GROUP BY substr(created_at, 1, 10)
+  `).all(chartStartDate)
+
+  const chartByDay = new Map(chartRows.map((r) => [r.day, r]))
   const revenue_chart = []
   for (let i = chartDays - 1; i >= 0; i -= 1) {
     const dStr = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10)
-    const dayPaid = db.prepare(`
-      SELECT
-        COUNT(*) AS paid_orders,
-        COALESCE(SUM(total), 0) AS paid_rev
-      FROM bookings
-      WHERE substr(created_at, 1, 10) = ?
-        AND payment_status = 'paid'
-        AND status IN ('Đã xác nhận', 'Đã thanh toán', 'checked_in', 'Hoàn tất')
-        AND legacy = 0
-    `).get(dStr) || { paid_orders: 0, paid_rev: 0 }
-
-    const dayRefund = db.prepare(`
-      SELECT COALESCE(SUM(total), 0) AS ref_sum
-      FROM bookings
-      WHERE substr(created_at, 1, 10) = ?
-        AND payment_status = 'refunded'
-        AND legacy = 0
-    `).get(dStr)?.ref_sum || 0
-
-    const dayAllOrders = db.prepare(`
-      SELECT COUNT(*) AS c FROM bookings WHERE substr(created_at, 1, 10) = ? AND legacy = 0
-    `).get(dStr)?.c || 0
-
+    const row = chartByDay.get(dStr)
     revenue_chart.push({
       date: dStr,
       label: dStr.slice(5), // MM-DD
-      net_revenue: Math.max(Number(dayPaid.paid_rev || 0) - Number(dayRefund || 0), 0),
-      orders_count: Number(dayAllOrders) || 0,
-      paid_orders_count: Number(dayPaid.paid_orders) || 0,
+      net_revenue: Math.max(Number(row?.paid_rev || 0), 0),
+      orders_count: Number(row?.all_orders || 0),
+      paid_orders_count: Number(row?.paid_orders || 0),
     })
   }
 
@@ -647,18 +650,21 @@ adminRouter.patch('/bookings/:id', (req, res) => {
       nextStatus && nextStatus !== row.status && nextStatus !== 'Đã hủy' &&
       row.service_type === 'hotel' && row.room_id && row.depart_date && row.return_date
     ) {
-      const conflict = db.prepare(`SELECT 1 FROM bookings WHERE id <> ? AND room_id = ? AND status <> 'Đã hủy'
+      const roomRow = db.prepare('SELECT total_rooms FROM rooms WHERE id = ?').get(row.room_id)
+      const totalRooms = Math.max(Number(roomRow?.total_rooms) || 5, 1)
+      const bookedOther = db.prepare(`SELECT COALESCE(SUM(COALESCE(rooms_count, 1)), 0) AS c
+        FROM bookings WHERE id <> ? AND room_id = ? AND status <> 'Đã hủy'
         AND depart_date IS NOT NULL AND return_date IS NOT NULL
-        AND depart_date < ? AND return_date > ?
-        LIMIT 1`).get(row.id, row.room_id, row.return_date, row.depart_date)
-      if (conflict) {
+        AND depart_date < ? AND return_date > ?`).get(row.id, row.room_id, row.return_date, row.depart_date)?.c || 0
+      const needRooms = Math.max(Number(row.rooms_count) || 1, 1)
+      if (Number(bookedOther) + needRooms > totalRooms) {
         db.exec('ROLLBACK')
         writeAuditLog({
           actorId: req.session.user.id, actorEmail: req.session.user.email,
           action: 'admin.booking.confirm_rejected_inventory', entityType: 'booking', entityId: String(row.code),
-          detail: `phòng ${row.room_id} ${row.depart_date}->${row.return_date} đã được giữ bởi đơn khác`, ip: req.ip,
+          detail: `phòng ${row.room_id} ${row.depart_date}->${row.return_date} đã kín (${bookedOther}/${totalRooms})`, ip: req.ip,
         })
-        return bad(res, 'Không xác nhận được đơn: phòng đã được đặt cho khoảng thời gian này.', 409)
+        return bad(res, 'Không xác nhận được đơn: phòng đã hết chỗ cho khoảng thời gian này.', 409)
       }
     }
 
@@ -666,19 +672,14 @@ adminRouter.patch('/bookings/:id', (req, res) => {
                 internal_note = ?, checked_in_at = ?, checked_in_by = ?, completed_at = ?,
                 updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`)
       .run(finalStatus, finalPayment, finalCancelReason, internalNote, finalCheckedInAt, finalCheckedInBy, finalCompletedAt, row.id)
+    if (finalStatus === 'Đã hủy' && row.status !== 'Đã hủy' && row.promo_code && row.promo_code !== 'Không dùng' && Number(row.discount) > 0) {
+      db.prepare(`UPDATE promotions SET used_count = MAX(used_count - 1, 0),
+                  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE code = ? COLLATE NOCASE`).run(row.promo_code)
+    }
     db.exec('COMMIT')
   } catch (err) {
     try { db.exec('ROLLBACK') } catch { /* không có transaction để hoàn tác */ }
     throw err
-  }
-
-  // Tự động cộng điểm thưởng Loyalty khi đơn lần đầu chuyển từ Đã tạo/Chờ thanh toán sang Đã xác nhận / checked_in
-  if (
-    ['Đã tạo', 'Chờ thanh toán'].includes(row.status) &&
-    ['Đã xác nhận', 'checked_in', 'Hoàn tất'].includes(finalStatus) &&
-    row.total > 0
-  ) {
-    try { addLoyaltyForBooking(row.user_id, row.total) } catch { }
   }
 
   writeAuditLog({
@@ -698,14 +699,162 @@ adminRouter.patch('/bookings/:id', (req, res) => {
   broadcastBookingUpdated(result)
   broadcastDashboardUpdate('admin.booking.update')
   try {
+    const refundedNow = finalPayment === 'refunded' && row.payment_status !== 'refunded'
     pushNotification(row.user_id, {
-      title: 'Cập nhật trạng thái đơn hàng',
-      message: `Đơn ${row.code} đã chuyển sang trạng thái "${nextStatus || row.status}".`,
-      type: 'booking',
+      title: refundedNow ? 'Đã hoàn tiền thành công' : 'Cập nhật trạng thái đơn hàng',
+      message: refundedNow
+        ? `Đơn ${row.code} đã được hoàn tiền thành công (${new Intl.NumberFormat('vi-VN').format(Number(row.total) || 0)}đ).`
+        : `Đơn ${row.code} đã chuyển sang trạng thái "${nextStatus || row.status}".`,
+      type: refundedNow ? 'payment' : 'booking',
       link: '#/bookings',
     })
+    if (refundedNow) {
+      const refundEmail = updated?.traveler_email || updated?.owner_email || ''
+      if (refundEmail) {
+        sendRefundConfirmedEmail({
+          to: refundEmail,
+          booking: {
+            code: updated.code,
+            title: updated.title,
+            roomName: updated.room_name || updated.title,
+            total: updated.total,
+            traveler: { name: updated.traveler_name || 'Quý khách', email: refundEmail },
+          },
+          reason: paymentReason || '',
+        }).catch((err) => console.warn('[mailer] gửi email xác nhận hoàn tiền thất bại:', err?.message || err))
+      }
+    }
   } catch { }
   ok(res, result)
+})
+
+/* ---------------------------------------------------------- contact-info */
+// Chỉ Admin (qua adminRouter.use(requireAdmin)) mới được thêm/sửa/xóa thông tin liên hệ.
+adminRouter.get('/contact-info', (_req, res) => ok(res, getContactInfo()))
+
+adminRouter.patch('/contact-info', (req, res) => {
+  const b = req.body || {}
+  const cur = getContactInfo()
+
+  const phones = Array.isArray(b.phones)
+    ? b.phones
+      .map((p, idx) => ({
+        id: String(p?.id || `p-${idx + 1}`).slice(0, 30),
+        label: txt(p?.label ?? '', 60, 0) || 'Hotline',
+        number: txt(p?.number ?? '', 40, 1),
+      }))
+      .filter((p) => p.number)
+      .slice(0, 10)
+    : cur.phones
+
+  const emails = Array.isArray(b.emails)
+    ? b.emails
+      .map((e, idx) => ({
+        id: String(e?.id || `e-${idx + 1}`).slice(0, 30),
+        label: txt(e?.label ?? '', 60, 0) || 'Email',
+        email: txt(e?.email ?? '', 100, 3),
+      }))
+      .filter((e) => e.email)
+      .slice(0, 10)
+    : cur.emails
+
+  const socials = Array.isArray(b.socials)
+    ? b.socials
+      .map((s, idx) => ({
+        id: String(s?.id || `s-${idx + 1}`).slice(0, 30),
+        label: txt(s?.label ?? '', 40, 1),
+        url: txt(s?.url ?? '', 300, 0) || '#',
+      }))
+      .filter((s) => s.label)
+      .slice(0, 10)
+    : cur.socials
+
+  const updated = saveContactInfo({
+    hotelName: txt(b.hotelName ?? cur.hotelName, 120, 1) || cur.hotelName,
+    description: txt(b.description ?? cur.description, 500, 0) ?? cur.description,
+    address: txt(b.address ?? cur.address, 240, 0) ?? cur.address,
+    checkinTime: txt(b.checkinTime ?? cur.checkinTime, 10, 0) || cur.checkinTime,
+    checkoutTime: txt(b.checkoutTime ?? cur.checkoutTime, 10, 0) || cur.checkoutTime,
+    phones,
+    emails,
+    socials,
+  })
+
+  audit(req, 'admin.contact_info.update', 'site_settings', 'contact_info', `${updated.address} (${phones.length} SĐT, ${emails.length} email, ${socials.length} MXH)`)
+  broadcastCatalogUpdated?.('contact_info_updated')
+  ok(res, updated)
+})
+
+adminRouter.delete('/contact-info', (req, res) => {
+  const reset = saveContactInfo(DEFAULT_CONTACT_INFO)
+  audit(req, 'admin.contact_info.reset', 'site_settings', 'contact_info', 'Khôi phục thông tin liên hệ mặc định')
+  broadcastCatalogUpdated?.('contact_info_reset')
+  ok(res, reset)
+})
+
+adminRouter.get('/contact-messages', (_req, res) => {
+  ok(res, listContactMessages(100))
+})
+
+adminRouter.delete('/contact-messages/:id', (req, res) => {
+  const deleted = deleteContactMessage(req.params.id)
+  if (!deleted) return bad(res, 'Không tìm thấy tin nhắn cần xóa.', 404)
+  audit(req, 'admin.contact_message.delete', 'contact_messages', req.params.id, 'Xóa tin nhắn liên hệ')
+  ok(res, { id: Number(req.params.id), deleted: true })
+})
+
+/* ----------------------------------------------------------- smtp-settings */
+adminRouter.get('/smtp-settings', (_req, res) => {
+  ok(res, getMaskedSmtpSettings())
+})
+
+adminRouter.patch('/smtp-settings', (req, res) => {
+  const b = req.body || {}
+  const port = b.port !== undefined ? int(b.port, 1, 65535) : undefined
+  if (b.port !== undefined && port == null) {
+    return bad(res, 'Cổng SMTP phải là số nguyên từ 1 đến 65535 (VD: 465 hoặc 587).')
+  }
+  const saved = saveSmtpSettings({
+    enabled: bool(b.enabled) ?? undefined,
+    host: b.host !== undefined ? txt(b.host, 120, 0) : undefined,
+    port,
+    secure: bool(b.secure) ?? undefined,
+    user: b.user !== undefined ? txt(b.user, 120, 0) : undefined,
+    pass: typeof b.pass === 'string' ? b.pass : undefined,
+    fromName: b.fromName !== undefined ? txt(b.fromName, 100, 0) : undefined,
+    fromEmail: b.fromEmail !== undefined ? txt(b.fromEmail, 120, 0) : undefined,
+    adminEmail: b.adminEmail !== undefined ? txt(b.adminEmail, 120, 0) : undefined,
+  })
+  audit(req, 'admin.smtp.update', 'site_settings', 'smtp_settings', `host=${saved.host}:${saved.port} enabled=${saved.enabled}`)
+  ok(res, saved)
+})
+
+adminRouter.post('/smtp-settings/test', async (req, res) => {
+  const to = txt(req.body?.to ?? '', 120, 0) || ''
+  try {
+    const result = await sendTestEmail(to)
+    audit(req, 'admin.smtp.test', 'site_settings', 'smtp_settings', `Gửi thử thành công tới ${result.to}`)
+    ok(res, result)
+  } catch (err) {
+    return bad(res, err?.message || 'Kết nối SMTP thất bại. Kiểm tra lại Host, Port, Email và Mật khẩu ứng dụng.', 400)
+  }
+})
+
+/* ----------------------------------------------------------- reviews moderation */
+adminRouter.patch('/reviews/:id/reply', (req, res) => {
+  const reply = txt(req.body?.reply ?? '', 1000, 0)
+  if (reply === null) return bad(res, 'Nội dung phản hồi tối đa 1000 ký tự.')
+  const updated = replyHotelReview(req.params.id, reply)
+  if (!updated) return bad(res, 'Không tìm thấy bình luận.', 404)
+  audit(req, 'admin.review.reply', 'review', req.params.id, reply ? reply.slice(0, 120) : 'Đã xóa phản hồi')
+  ok(res, updated)
+})
+
+adminRouter.delete('/reviews/:id', (req, res) => {
+  const deleted = deleteHotelReview(req.params.id)
+  if (!deleted) return bad(res, 'Không tìm thấy bình luận cần xóa.', 404)
+  audit(req, 'admin.review.delete', 'review', req.params.id, 'Xóa bình luận vi phạm/spam')
+  ok(res, { id: Number(req.params.id), deleted: true })
 })
 
 /* ----------------------------------------------------------------- hotels */
@@ -1181,7 +1330,7 @@ adminRouter.get('/reports/revenue/export', async (req, res) => {
     const gmv = validPaidRows.reduce((acc, r) => acc + Number(r.total || 0) + Number(r.discount || 0), 0)
     const totalDiscount = validPaidRows.reduce((acc, r) => acc + Number(r.discount || 0), 0)
     const totalRefund = rows.filter((r) => r.payment_status === 'refunded').reduce((acc, r) => acc + Number(r.total || 0), 0)
-    const netRevenue = Math.max(gmv - totalDiscount - totalRefund, 0)
+    const netRevenue = Math.max(gmv - totalDiscount, 0)
     const confirmedCount = validPaidRows.length
 
     const serviceStats = {}
@@ -1328,18 +1477,18 @@ adminRouter.get('/reports/revenue/export', async (req, res) => {
 
     rows.forEach((b) => {
       const row = sheetDetails.addRow({
-        code: b.code,
+        code: safeExcelCell(b.code),
         createdAt: b.created_at ? new Date(b.created_at).toLocaleString('vi-VN') : '',
-        name: b.traveler_name,
-        phone: b.traveler_phone,
-        email: b.traveler_email || b.owner_email || b.email,
-        serviceType: SERVICE_LABELS[b.service_type] || b.service_type,
-        title: b.title,
+        name: safeExcelCell(b.traveler_name),
+        phone: safeExcelCell(b.traveler_phone),
+        email: safeExcelCell(b.traveler_email || b.owner_email || b.email),
+        serviceType: safeExcelCell(SERVICE_LABELS[b.service_type] || b.service_type),
+        title: safeExcelCell(b.title),
         passengers: b.passengers,
-        status: b.status,
+        status: safeExcelCell(b.status),
         paymentStatus: b.payment_status === 'paid' ? 'Đã thanh toán' : b.payment_status === 'refunded' ? 'Đã hoàn tiền' : b.payment_status === 'refund_pending' ? 'Chờ hoàn tiền' : 'Chờ thanh toán',
-        paymentMethod: b.payment_method || 'Chuyển khoản / Ví',
-        promo: b.promo_code || '—',
+        paymentMethod: safeExcelCell(b.payment_method || 'Chuyển khoản / Ví'),
+        promo: safeExcelCell(b.promo_code || '—'),
         total: b.total,
       })
 

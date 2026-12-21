@@ -10,7 +10,10 @@ const FOOTER_LINKS = [
   { id: 'bookings', label: 'Phòng Đã Đặt' },
 ]
 
-export function Footer({ onNavigate }) {
+export function Footer({ onNavigate, contactInfo }) {
+  const firstPhone = contactInfo?.phones?.[0]?.number || '1900 1833'
+  const firstEmail = contactInfo?.emails?.[0]?.email || 'hotro@mayannhien.vn'
+  const address = contactInfo?.address || 'Đường Võ Nguyên Giáp, Biển Mỹ Khê, Đà Nẵng'
   return (
     <footer className="vh-footer">
       <div className="vh-footer-grid">
@@ -41,14 +44,14 @@ export function Footer({ onNavigate }) {
         <div>
           <h4>Theo Dõi &amp; Liên Hệ</h4>
           <div className="vh-footer-links">
-            <a href="tel:19001833">
-              <Phone size={15} /> 1900 1833 · 0888 131 067
+            <a href={`tel:${String(firstPhone).replace(/\s+/g, '')}`}>
+              <Phone size={15} /> {firstPhone}
             </a>
-            <a href="mailto:hotro@mayannhien.vn">
-              <Mail size={15} /> hotro@mayannhien.vn
+            <a href={`mailto:${firstEmail}`}>
+              <Mail size={15} /> {firstEmail}
             </a>
             <button type="button" onClick={() => onNavigate?.('contact')}>
-              <MapPin size={15} /> Đường Võ Nguyên Giáp, Biển Mỹ Khê, Đà Nẵng
+              <MapPin size={15} /> {address}
             </button>
             <button type="button" onClick={() => onNavigate?.('contact')}>
               <Share2 size={15} /> Facebook · Mây An Nhiên Hotel

@@ -15,6 +15,7 @@ import { todayISO, defaultReturn, nightsBetween, formatCurrency, PHONE_RE, EMAIL
 import { RoomGallery, AmenityGroups } from './RoomsPage.jsx'
 import PaymentMethodSelector, { PAYMENT_METHODS } from '../components/PaymentMethodSelector.jsx'
 import SavedPassengerQuickPicker from '../components/SavedPassengerQuickPicker.jsx'
+import HotelReviews from '../components/HotelReviews.jsx'
 import { apiFetch } from '../services/api.js'
 
 export function useHotelStay({ hotel, room, dates, session, traveler, onInvalid, onRequireLogin, onPay }) {
@@ -219,7 +220,7 @@ export default function HotelCheckoutPage({
     fieldErrors, voucherInput, setVoucherInput, voucher, applyVoucher, clearVoucher,
     method, setMethod, paying, handlePayment,
     nights, dateError, capacityError, maxAdults, maxChildren,
-    subtotal, discount, total,
+    discount, total,
   } = stay
 
   const [showAmenities, setShowAmenities] = useState(false)
@@ -513,6 +514,11 @@ export default function HotelCheckoutPage({
             </p>
           )}
         </div>
+      </div>
+
+      {/* Bình luận & Đánh giá của khách hàng */}
+      <div style={{ marginTop: 32 }}>
+        <HotelReviews hotelId={hotel.id} session={session} />
       </div>
     </section>
   )

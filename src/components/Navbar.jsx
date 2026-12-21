@@ -21,7 +21,6 @@ import {
   FileText,
   Shield,
   LogOut,
-  Wallet,
   Menu,
   X,
 } from 'lucide-react'
@@ -34,8 +33,7 @@ const MAIN_NAV_LINKS = [
   { id: 'facilities', label: 'Tiện Nghi', Icon: Wifi },
   { id: 'contact', label: 'Liên Hệ', Icon: Phone },
   { id: 'about', label: 'Giới Thiệu', Icon: Info },
-  { id: 'ai-chat', label: 'Trợ Lý AI PDF', Icon: Bot, isAi: true },
-  { id: 'ai-planner', label: 'Lịch Trình AI', Icon: Sparkles, isAi: true },
+  { id: 'ai-chat', label: 'Trợ Lý AI', Icon: Bot, isAi: true },
   { id: 'bookings', label: 'Phòng Đã Đặt', Icon: ReceiptText },
 ]
 
@@ -255,10 +253,6 @@ export function UserAccountMenu({ session, onNavigate, onLogout }) {
             <FileText size={16} strokeWidth={1.8} />
             <span>Phòng Đã Đặt</span>
           </button>
-          <button type="button" className="account-menu-item" onClick={() => { setOpen(false); onNavigate('profile') }}>
-            <Wallet size={16} strokeWidth={1.8} />
-            <span>Ví &amp; Giao Dịch</span>
-          </button>
           {(session.role === 'staff' || session.role === 'admin') && (
             <button type="button" className="account-menu-item" onClick={() => { setOpen(false); onNavigate('staff/scanner') }}>
               <QrCode size={16} strokeWidth={1.8} />
@@ -292,8 +286,10 @@ export function Navbar({
   onOpenLogin,
   onOpenRegister,
   onLogout,
+  contactInfo,
 }) {
   const [mobileOpen, setMobileOpen] = useState(false)
+  const sidebarHotline = contactInfo?.phones?.[0]?.number || '1900 1833'
 
   const handleNav = (id) => {
     setMobileOpen(false)
@@ -384,7 +380,7 @@ export function Navbar({
         <div className="vh-sidebar-foot">
           <div className="vh-sidebar-hotline">
             <Phone size={14} color="#2ec1ac" />
-            <span>Hỗ trợ 24/7: <b>1900 1833</b></span>
+            <span>Hỗ trợ 24/7: <b>{sidebarHotline}</b></span>
           </div>
         </div>
       </aside>
